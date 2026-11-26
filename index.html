@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173b3b">
+  <meta name="description" content="Barnabas & Jesufolakunmi — Our Little Corner">
+  <title>Our Little Corner | Barnabas & Jesufolakunmi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <main id="auth-screen" class="auth-screen">
+    <section class="auth-art">
+      <div class="auth-orbit orbit-one"></div><div class="auth-orbit orbit-two"></div>
+      <div class="auth-brand">
+        <span class="eyebrow">A PRIVATE SPACE FOR TWO</span>
+        <h1>Barnabas <span>&</span><br>Jesufolakunmi</h1>
+        <p>Our Little Corner</p>
+        <div class="auth-art-note">A little space for games, ideas, memories and everything in between.</div>
+      </div>
+      <div class="auth-art-footer">MADE OF LITTLE MOMENTS · BUILT TO BE SHARED</div>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-card">
+        <div class="mini-mark">OLC<span>✳</span></div>
+        <span class="eyebrow">WELCOME IN</span>
+        <h2>Your corner is waiting.</h2>
+        <p class="muted">Sign in to continue, or create an account to get started.</p>
+        <div class="auth-tabs">
+          <button class="auth-tab active" data-auth-tab="signin">Sign in</button>
+          <button class="auth-tab" data-auth-tab="signup">Create account</button>
+        </div>
+        <form id="auth-form" class="stack">
+          <label>Email address<input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+          <label>Password<input id="auth-password" type="password" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
+          <label id="display-name-wrap" class="hidden">Your name<input id="display-name" type="text" maxlength="40" placeholder="What should we call you?"></label>
+          <button class="btn btn-primary btn-full" id="auth-submit" type="submit">Sign in <span>→</span></button>
+        </form>
+        <p class="fine-print">Your space is private. Only invited members can enter.</p>
+      </div>
+    </section>
+  </main>
+
+  <main id="setup-screen" class="setup-screen hidden">
+    <div class="setup-card">
+      <div class="mini-mark">OLC<span>✳</span></div>
+      <span class="eyebrow">ONE LAST THING</span>
+      <h2>Let's make this your corner.</h2>
+      <p class="muted">Create a private space or join one using an invitation code from the other person.</p>
+      <div class="setup-options">
+        <form id="create-space-form" class="setup-option">
+          <div class="option-icon">✦</div><h3>Create our space</h3>
+          <p>Start a new shared space and invite the other person.</p>
+          <label>Space name<input id="space-name" value="Our Little Corner" maxlength="60" required></label>
+          <button class="btn btn-primary btn-full" type="submit">Create space</button>
+        </form>
+        <form id="join-space-form" class="setup-option">
+          <div class="option-icon">↗</div><h3>Join with a code</h3>
+          <p>Already have an invitation code? Enter it here.</p>
+          <label>Invitation code<input id="invite-code" placeholder="Paste invitation code" required></label>
+          <button class="btn btn-outline btn-full" type="submit">Join space</button>
+        </form>
+      </div>
+      <button id="setup-signout" class="text-button">Sign out</button>
+    </div>
+  </main>
+
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand-lockup" href="#" data-page="home">
+        <span class="brand-symbol">OLC<span>✳</span></span>
+        <span><strong>Our Little Corner</strong><small>Barnabas & Jesufolakunmi</small></span>
+      </a>
+      <div class="sidebar-label">YOUR SPACE</div>
+      <nav class="main-nav">
+        <button class="nav-link active" data-page="home"><span>⌂</span> Home</button>
+        <button class="nav-link" data-page="playroom"><span>✧</span> Playroom</button>
+        <button class="nav-link" data-page="thinktank"><span>⌘</span> Think Tank</button>
+        <button class="nav-link" data-page="conversation"><span>☷</span> Conversation Room</button>
+        <button class="nav-link" data-page="capsule"><span>◷</span> Time Capsule</button>
+        <button class="nav-link" data-page="archive"><span>▧</span> Our Archive</button>
+        <button class="nav-link" data-page="challenges"><span>✳</span> Challenge Board</button>
+        <button class="nav-link" data-page="surprises"><span>✦</span> Little Surprises</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="presence-card"><span class="presence-dot"></span><div><strong>Just us, in here</strong><small>Private shared space</small></div></div>
+        <button class="nav-link" data-page="settings"><span>⚙</span> Settings</button>
+        <button id="signout-button" class="nav-link signout"><span>↪</span> Sign out</button>
+      </div>
+    </aside>
+
+    <section class="main-column">
+      <header class="topbar">
+        <button id="mobile-menu" class="icon-button mobile-only" aria-label="Open navigation">☰</button>
+        <div class="breadcrumb"><span>OUR LITTLE CORNER</span><b>/</b><strong id="page-label">HOME</strong></div>
+        <div class="topbar-right"><span id="today-label"></span><div class="avatar-pair"><span>B</span><span>J</span></div></div>
+      </header>
+      <div id="page-content" class="page-content">
+        <section class="welcome-row">
+          <div><span class="eyebrow">A PLACE TO LAND</span><h1 id="welcome-heading">Good day, Barnabas.</h1><p class="muted">A little corner for the things worth sharing.</p></div>
+          <div class="date-chip"><span>✳</span><div><small>TODAY</small><strong id="date-chip-text"></strong></div></div>
+        </section>
+
+        <section class="hero-panel">
+          <div class="hero-copy"><span class="eyebrow light">YOUR SHARED SPACE</span><h2>Small moments.<br><em>Good memories.</em></h2><p>Make room for a game, a new idea, or one more thing to remember.</p><button class="btn btn-light" data-page="playroom">Explore the corner <span>↗</span></button></div>
+          <div class="hero-art"><div class="sun-disc"></div><div class="hero-arch"></div><div class="hero-star star-a">✳</div><div class="hero-star star-b">✦</div><div class="hero-caption">A WORLD<br>OF TWO</div></div>
+        </section>
+
+        <section class="section-heading"><div><span class="eyebrow">A LITTLE STRUCTURE</span><h2>Today's to-do list</h2><p class="muted">Your plans, your pace. A little encouragement goes a long way.</p></div><span class="section-spark">✳</span></section>
+        <section class="todo-grid">
+          <article class="todo-card">
+            <div class="todo-card-head"><div class="person-mark barnabas-mark">B</div><div class="person-heading"><strong>Barnabas</strong><small>Today's intentions</small></div><span class="progress-pill" id="my-progress">0 / 0 done</span></div>
+            <form id="my-task-form" class="add-task-form"><input id="my-task-input" maxlength="180" placeholder="Add something you want to do…" required><button aria-label="Add task" type="submit">+</button></form>
+            <div id="my-task-list" class="task-list"><div class="empty-state">Your list is waiting for its first task.</div></div>
+            <div class="todo-foot"><span id="my-task-summary">A fresh page today.</span><span class="tiny-leaf">✳</span></div>
+          </article>
+          <article class="todo-card">
+            <div class="todo-card-head"><div class="person-mark jesu-mark">J</div><div class="person-heading"><strong>Jesufolakunmi</strong><small>Today's intentions</small></div><span class="progress-pill" id="her-progress">0 / 0 done</span></div>
+            <div id="her-task-list" class="task-list"><div class="empty-state">Their plans will appear here when shared.</div></div>
+            <div class="encouragement" id="encouragement"><span>♡</span><p>A kind word can make an ordinary day feel lighter.</p></div>
+            <div class="todo-foot"><span id="her-task-summary">Cheering each other on.</span><span class="tiny-leaf">✳</span></div>
+          </article>
+        </section>
+
+        <section class="dashboard-lower">
+          <article class="feature-card capsule-teaser"><div class="feature-icon">◷</div><span class="eyebrow">A NOTE FOR LATER</span><h3>Time Capsule</h3><p>Write something for a future version of someone you care about.</p><button class="text-link" data-page="capsule">Visit the capsule <span>→</span></button><div class="envelope-art">✉</div></article>
+          <article class="feature-card prompt-teaser"><div class="feature-icon">✧</div><span class="eyebrow">TODAY'S CONVERSATION</span><h3 id="daily-question">What is something small that made you smile recently?</h3><p>Answer it, then compare notes.</p><button id="new-question" class="text-link">Another question <span>↻</span></button></article>
+          <article class="feature-card stats-teaser"><div class="feature-icon">▧</div><span class="eyebrow">YOUR CORNER, SO FAR</span><h3>Little by little</h3><div class="mini-stats"><div><strong id="stat-tasks">0</strong><small>Tasks done</small></div><div><strong id="stat-memories">0</strong><small>Memories</small></div><div><strong id="stat-games">0</strong><small>Games</small></div></div></article>
+        </section>
+        <footer class="page-footer">Made with intention <span>✳</span> Our Little Corner</footer>
+      </div>
+    </section>
+  </div>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
