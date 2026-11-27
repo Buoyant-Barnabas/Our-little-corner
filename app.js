@@ -1,366 +1,348 @@
-/* Our Little Corner frontend.
-   Requires Supabase project config in config.js and the SQL schema in supabase/schema.sql. */
+/* Our Little Corner v2. Needs config.js (Supabase) for accounts; games work offline too. */
 (() => {
-  const cfg = window.OLC_CONFIG || {};
-  const configured = cfg.SUPABASE_URL && !cfg.SUPABASE_URL.includes("YOUR-PROJECT") &&
-    cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_ANON_KEY.includes("YOUR_SUPABASE");
-  const $ = (s) => document.querySelector(s);
-  const $$ = (s) => [...document.querySelectorAll(s)];
-  const state = { supabase:null, user:null, profile:null, space:null, membership:null, tasks:[], gameRound:null, gameChannel:null, authMode:"signin", page:"home", games:0, memories:0, realtimeChannel:null, sessionUserId:null, memberProfiles:[] };
-  const questions = [
-    "What is something small that made you smile recently?",
-    "What skill would you love to become unexpectedly good at?",
-    "Which place would you revisit just to experience it again?",
-    "What is one opinion you have changed your mind about?",
-    "What does a genuinely restful day look like to you?",
-    "If you could preserve one ordinary moment, what would it be?",
-    "What is something you wish more people were curious about?"
-  ];
-  const pageInfo = {
-    playroom:["The Playroom","A little friendly competition, a lot of fun.","Games will live here: Name, Animal, Place, Thing; Brain Battle; Word Detective; Tic-Tac-Toe; Hangman and more."],
-    thinktank:["The Think Tank","Two minds, one mystery.","Collaborative escape rooms, detective cases, crosswords, clinical puzzles and story-building."],
-    conversation:["The Conversation Room","Good questions make room for good conversations.","Explore question decks, Would You Rather, Two Truths and a Lie, Guess My Answer and The Art of Knowing."],
-    capsule:["The Time Capsule","A message for a future day.","Write privately, seal your letters and open them together when the day arrives."],
-    archive:["Our Archive","A home for things worth keeping.","Save shared moments, photographs, songs, discoveries, quotes and little firsts."],
-    challenges:["The Challenge Board","Small invitations to do something different.","Daily and weekly challenges, creative prompts, vocabulary quests and discovery missions."],
-    surprises:["Little Surprises","A small detour from the ordinary.","Open a mystery box, spin the activity wheel, discover a fortune cookie or leave a secret note."],
-    settings:["Settings","Make this corner feel like yours.","Update your display name and review your shared-space details."]
+const cfg = window.OLC_CONFIG || {};
+const configured = cfg.SUPABASE_URL && !cfg.SUPABASE_URL.includes("YOUR-PROJECT") && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_ANON_KEY.includes("YOUR_SUPABASE");
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const S = { sb:null, user:null, profile:null, space:null, partner:null, role:null, tasks:[], mode:"signin", page:"home", demo:false, loadedFor:null, channel:null };
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = { get(k,d){try{return JSON.parse(localStorage.getItem("olc."+k))??d}catch{return d}}, set(k,v){try{localStorage.setItem("olc."+k,JSON.stringify(v))}catch{}} };
+const toast = m => { const e=document.createElement("div"); e.className="toast"; e.textContent=m; $("#toast-region").append(e); setTimeout(()=>e.remove(),4200); };
+const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const myName = () => S.demo ? cfg.OWNER_NAME||"You" : S.profile?.display_name || S.user?.email?.split("@")[0] || "friend";
+const herName = () => S.partner?.display_name || (S.demo ? cfg.PARTNER_NAME : null) || (myName()===cfg.OWNER_NAME ? cfg.PARTNER_NAME : cfg.OWNER_NAME) || "Your person";
+
+const NAV = [["home","⌂","Home","HOME"],["playroom","✧","Playroom","PLAYROOM"],["conversation","☷","Conversation Room","CONVERSATION ROOM"],["surprises","✦","Little Surprises","LITTLE SURPRISES"],["challenges","✳","Challenge Board","CHALLENGE BOARD"],["thinktank","⌘","Think Tank","THINK TANK"],["capsule","◷","Time Capsule","TIME CAPSULE"],["archive","▧","Our Archive","OUR ARCHIVE"]];
+const QUESTIONS = ["What is something small that made you smile recently?","What skill would you love to become unexpectedly good at?","Which place would you revisit just to experience it again?","What is one opinion you have changed your mind about?","What does a genuinely restful day look like to you?","If you could preserve one ordinary moment, what would it be?","What is something you wish more people were curious about?","What was the best meal you ever had, and who was there?","What song instantly changes your mood?","What is a tiny habit that makes your day better?","When did you last laugh until it hurt?","What would you do with a free day and no phone?","What is something you are proud of that nobody noticed?","Which year of your life would you replay, and why?","What is one thing you want us to do together this year?"];
+const WYR = [["Travel to the past","Travel to the future"],["Always be 10 minutes early","Always be 10 minutes late"],["Live by the ocean","Live in the mountains"],["Never use social media again","Never watch a movie again"],["Be able to fly","Be able to read minds"],["Have unlimited books","Have unlimited music"],["Eat your favourite meal every day","Try a new meal every day"],["Have a rooftop garden","Have a home library"],["Know how you'll die","Know when you'll die"],["Speak every language","Play every instrument"]];
+const FORTUNES = ["A pleasant surprise is waiting for you this week.","Someone is thinking of you right now.","Small steps today become big stories later.","Your next good idea will arrive during a walk.","Kindness shared is joy doubled.","The best chapter is the one you are writing now.","Say the nice thing out loud today."];
+const ACTIVITIES = ["Send a voice note","Share a song you love","Describe your day in 3 emojis","Plan an imaginary trip","Share a photo of something blue","Teach the other a new word","Write a two-line poem","Tell a favourite childhood memory"];
+const CHALLENGES = [["Compliment Day","Give the other person three genuine compliments."],["Gratitude Duo","Each name 3 things you are grateful for today."],["Blue Hour","Share a photo of something blue you see today."],["New Word","Learn a new word and use it in a message."],["Memory Lane","Send a favourite memory from last year."]];
+const WORDS = ["MOONLIGHT","SAPPHIRE","ADVENTURE","FRIENDSHIP","LANTERN","HORIZON","MEMORY","LAUGHTER","COMPASS","BLUEBIRD","SUNSET","GARDEN","MELODY","JOURNEY","FIREFLY"];
+const SOON = { thinktank:["The Think Tank","Two minds, one mystery.","Escape rooms, detective cases, crosswords and story-building."], capsule:["The Time Capsule","A message for a future day.","Write a private letter, choose a reveal date, and have it emailed. Needs the Resend setup in the README before it can be trusted."], archive:["Our Archive","A home for things worth keeping.","Save shared moments, photos, songs, quotes and little firsts."] };
+
+/* ---------- boot ---------- */
+function init(){
+  const now=new Date(); $("#today-label").textContent=now.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+  $("#auth-names").innerHTML=`${esc(cfg.OWNER_NAME||"Barnabas")} <i>&</i><br>${esc(cfg.PARTNER_NAME||"Jesufolakunmi")}`;
+  if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{}); document.documentElement.dataset.theme=store.get("theme","dark"); document.addEventListener("click", onClick); document.addEventListener("submit", onSubmit);
+  $("#auth-form").addEventListener("submit", authSubmit);
+  $("#create-space-form").addEventListener("submit", createSpace);
+  $("#join-space-form").addEventListener("submit", joinSpace);
+  if(!configured){ toast("Supabase isn't connected yet. You can still preview the games."); return; }
+  S.sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  S.sb.auth.getSession().then(({data})=>handleSession(data.session));
+  S.sb.auth.onAuthStateChange((ev,session)=>{ if(ev==="TOKEN_REFRESHED"||ev==="INITIAL_SESSION") return; handleSession(session); });
+}
+function onClick(e){
+  const t=e.target.closest("[data-page],[data-act]"); if(!t) return;
+  if(t.dataset.page){ e.preventDefault(); return showPage(t.dataset.page); }
+  const a=t.dataset.act, v=t.dataset.v;
+  if(a==="tab-signin"||a==="tab-signup") return setMode(a.slice(4));
+  const fn={ demo:startDemo, signout:signOut, menu:()=>$("#sidebar").classList.toggle("open"), game:()=>showGame(v), question:()=>{$("#daily-q").textContent=pick(QUESTIONS)}, deltask:()=>delTask(v), copy:copyCode, capopen:()=>capsulePage(v), capsave:()=>capWrite(false), capseal:()=>capWrite(true), react:()=>react(v), napnew:napNew, ping:()=>ping(v), riddle:()=>riddle(+t.dataset.v), listdone:()=>listDone(v), listdel:()=>listDel(v), theme:()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("theme",t)}, delevt:()=>delEvent(v),
+    "q-next":()=>{$("#deck-q").textContent=pick(QUESTIONS)}, fortune:()=>{$("#fx").textContent="🥠 "+pick(FORTUNES)}, wheel:()=>{$("#fx").textContent="🎡 "+pick(ACTIVITIES)}, secret:()=>{$("#fx").textContent="🎁 "+pick(["Do something kind for the other person today, anonymously.","Hide a note somewhere they'll find it.","Send them your favourite photo of the two of you."])}, chal:()=>{const c=pick(CHALLENGES);$("#fx").innerHTML=`<b>${c[0]}</b><br>${c[1]}`} }[a];
+  if(fn) fn(t);
+}
+function setMode(m){ S.mode=m; $$("[data-act^=tab-]").forEach(b=>b.classList.toggle("active",b.dataset.act==="tab-"+m)); $("#display-name-wrap").classList.toggle("hidden",m!=="signup"); $("#auth-password").autocomplete=m==="signup"?"new-password":"current-password"; $("#auth-submit").textContent=m==="signup"?"Create account →":"Sign in →"; }
+function screen(which){ $("#auth-screen").classList.toggle("hidden",which!=="auth"); $("#setup-screen").classList.toggle("hidden",which!=="setup"); $("#app-shell").classList.toggle("hidden",which!=="app"); }
+function startDemo(){ S.demo=true; S.user={id:"me"}; S.tasks=store.get("demo-tasks",[]); enterApp(); toast("Preview mode: nothing is saved to an account."); }
+
+/* ---------- auth & space ---------- */
+async function authSubmit(e){
+  e.preventDefault(); if(!S.sb) return toast("Connect Supabase first (see README), or tap Preview.");
+  const email=$("#auth-email").value.trim(), password=$("#auth-password").value, btn=$("#auth-submit"); btn.disabled=true;
+  try{
+    if(S.mode==="signup"){ const {data,error}=await S.sb.auth.signUp({email,password,options:{data:{display_name:$("#display-name").value.trim()}}}); if(error) throw error;
+      if(data.session) return; toast("Account created. Check your email to confirm, then sign in."); setMode("signin"); }
+    else { const {error}=await S.sb.auth.signInWithPassword({email,password}); if(error) throw error; }
+  }catch(err){ toast(err.message||"Something went wrong."); } finally{ btn.disabled=false; }
+}
+async function handleSession(session){
+  if(!S.sb) return;
+  if(!session){ S.user=null; S.loadedFor=null; if(S.channel){S.sb.removeChannel(S.channel);S.channel=null} return screen("auth"); }
+  if(S.loadedFor===session.user.id) return; S.user=session.user;
+  try{ await loadSpace(); S.loadedFor=session.user.id; }catch(err){ console.error(err); toast(err.message||"Could not load your space."); }
+}
+async function loadSpace(){
+  const sb=S.sb; let {data:p,error}=await sb.from("profiles").select("*").eq("id",S.user.id).maybeSingle(); if(error) throw error;
+  if(!p){ const r=await sb.from("profiles").upsert({id:S.user.id,display_name:S.user.user_metadata?.display_name||S.user.email.split("@")[0]}).select().single(); if(r.error) throw r.error; p=r.data; }
+  S.profile=p;
+  const m=await sb.from("space_members").select("space_id,role,shared_spaces(id,name,invite_code)").eq("user_id",S.user.id).limit(1).maybeSingle(); if(m.error) throw m.error;
+  if(!m.data) return screen("setup");
+  S.space=m.data.shared_spaces; S.role=m.data.role;
+  const mem=await sb.from("space_members").select("user_id").eq("space_id",S.space.id).neq("user_id",S.user.id).maybeSingle();
+  if(mem.data){ const pr=await sb.from("profiles").select("*").eq("id",mem.data.user_id).maybeSingle(); S.partner=pr.data||null; } else S.partner=null;
+  await loadTasks(); subscribe(); enterApp();
+}
+async function createSpace(e){
+  e.preventDefault(); if(!S.sb) return toast("Connect Supabase first.");
+  const {error}=await S.sb.rpc("create_shared_space",{space_name:$("#space-name").value.trim()}); if(error) return toast(error.message+" (Did you run the latest supabase/schema.sql?)");
+  S.loadedFor=null; await loadSpace(); S.loadedFor=S.user.id; toast(`Space created. Invitation code: ${S.space.invite_code}`);
+}
+async function joinSpace(e){ e.preventDefault(); const {error}=await S.sb.rpc("join_space_with_code",{invite:$("#invite-code").value.trim()}); if(error) return toast(error.message); S.loadedFor=null; await loadSpace(); S.loadedFor=S.user.id; }
+async function signOut(){ if(S.sb) await S.sb.auth.signOut(); S.demo=false; S.user=null; S.tasks=[]; S.loadedFor=null; screen("auth"); }
+function copyCode(){ navigator.clipboard?.writeText(S.space.invite_code).then(()=>toast("Invitation code copied."),()=>toast("Select the code and copy it.")); }
+
+/* ---------- tasks ---------- */
+async function loadTasks(){
+  const {data,error}=await S.sb.from("daily_tasks").select("*").eq("space_id",S.space.id).eq("task_date",today()).order("created_at");
+  if(error) return toast(error.message); S.tasks=data||[]; if(S.page==="home") renderTasks();
+}
+function subscribe(){
+  if(S.channel) S.sb.removeChannel(S.channel);
+  S.channel=S.sb.channel("space-"+S.space.id).on("postgres_changes",{event:"*",schema:"public",table:"daily_tasks",filter:`space_id=eq.${S.space.id}`},loadTasks).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:`space_id=eq.${S.space.id}`},()=>{if(S.page==="conversation")loadChat()}).on("postgres_changes",{event:"INSERT",schema:"public",table:"pings",filter:`space_id=eq.${S.space.id}`},p=>{if(p.new.sender_id!==S.user.id)toast(`${herName()} ${p.new.msg}`)}).subscribe();
+}
+async function addTask(e){
+  e.preventDefault(); const input=$("#task-input"), title=input.value.trim(); if(!title) return;
+  if(S.demo){ S.tasks.push({id:"d"+Date.now(),owner_id:"me",title,is_done:false,visibility:"shared"}); store.set("demo-tasks",S.tasks); input.value=""; return renderTasks(); }
+  const {error}=await S.sb.from("daily_tasks").insert({space_id:S.space.id,owner_id:S.user.id,title,task_date:today(),visibility:"shared"}); if(error) return toast(error.message); input.value=""; await loadTasks();
+}
+async function toggleTask(id,checked){
+  if(S.demo){ const t=S.tasks.find(x=>x.id===id); if(t) t.is_done=checked; store.set("demo-tasks",S.tasks); return renderTasks(); }
+  const {error}=await S.sb.from("daily_tasks").update({is_done:checked,completed_at:checked?new Date().toISOString():null}).eq("id",id).eq("owner_id",S.user.id); if(error) toast(error.message); await loadTasks();
+}
+async function delTask(id){
+  if(S.demo){ S.tasks=S.tasks.filter(x=>x.id!==id); store.set("demo-tasks",S.tasks); return renderTasks(); }
+  const {error}=await S.sb.from("daily_tasks").delete().eq("id",id).eq("owner_id",S.user.id); if(error) toast(error.message); await loadTasks();
+}
+function taskRows(list,mine){
+  if(!list.length) return `<div class="empty">${mine?"Your list is waiting for its first task.":"Their shared plans will appear here."}</div>`;
+  return list.map(t=>`<div class="task-row ${t.is_done?"done":""}"><input type="checkbox" data-task="${esc(t.id)}" ${t.is_done?"checked":""} ${mine?"":"disabled"} aria-label="${esc(t.title)}"><span class="t">${esc(t.title)}</span>${mine?`<button class="del" data-act="deltask" data-v="${esc(t.id)}" aria-label="Delete task">×</button>`:""}</div>`).join("");
+}
+function renderTasks(){
+  if(!$("#my-tasks")) return;
+  const mine=S.tasks.filter(t=>t.owner_id===S.user.id), theirs=S.tasks.filter(t=>t.owner_id!==S.user.id&&t.visibility==="shared");
+  const d=l=>l.filter(t=>t.is_done).length, pct=l=>Math.round(d(l)/l.length*100);
+  $("#my-tasks").innerHTML=taskRows(mine,true); $("#her-tasks").innerHTML=taskRows(theirs,false);
+  $("#my-prog").textContent=`${d(mine)} / ${mine.length} done`; $("#her-prog").textContent=`${d(theirs)} / ${theirs.length} done`;
+  $("#my-sum").textContent=mine.length?`${pct(mine)}% of today's list complete`:"A fresh page today.";
+  $("#her-sum").textContent=theirs.length?`${pct(theirs)}% of today's list complete`:"Cheering each other on.";
+  $("#cheer").textContent=theirs.length&&d(theirs)===theirs.length?`✦ ${herName()} finished everything. Send some love!`:theirs.length?`♡ A kind nudge to ${herName()} could make today lighter.`:"♡ Progress comes in small steps. Keep cheering each other on.";
+  $("#stat-tasks").textContent=d(S.tasks); loadStreak();
+  $$("#my-tasks input[data-task]").forEach(i=>i.addEventListener("change",()=>toggleTask(i.dataset.task,i.checked)));
+}
+
+/* ---------- pages ---------- */
+function enterApp(){
+  screen("app"); const a=myName(), b=herName();
+  $("#brand-names").textContent=`${a} & ${b}`; $("#av-a").textContent=a[0].toUpperCase(); $("#av-b").textContent=b[0].toUpperCase();
+  $("#main-nav").innerHTML=NAV.map(n=>`<button class="nav-link" data-page="${n[0]}"><span>${n[1]}</span> ${n[2]}</button>`).join("");
+  showPage("home");
+}
+function showPage(p){
+  clearInterval(S.napTimer); clearInterval(S.napTick); S.page=p; $("#sidebar").classList.remove("open");
+  $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p)); $("#page-label").textContent=NAV.find(n=>n[0]===p)?.[3]||"HOME";
+  const el=$("#page-content"); window.scrollTo(0,0);
+  if(p==="home"){ el.innerHTML=homeHTML(); $("#task-form").addEventListener("submit",addTask); renderTasks(); loadEvents(); loadStreak(); return; }
+  if(p==="playroom") return showGame(null);
+  if(p==="conversation"){ el.innerHTML=head("The Conversation Room","Good questions make room for good conversations.")+`<div class="card" id="dailyq" style="margin-bottom:18px"></div><div class="card game-box"><span class="eyebrow">QUESTION DECK</span><div class="big" id="deck-q">${esc(pick(QUESTIONS))}</div><button class="btn btn-primary" data-act="q-next">Draw another ↻</button></div><div class="grid2" style="margin-top:20px"><button class="game-tile" data-act="game" data-v="wyr"><span class="ic">⚖️</span><strong>Would You Rather</strong><small>Pick a side, then compare notes.</small></button><button class="game-tile" data-act="game" data-v="truth"><span class="ic">🎭</span><strong>Truth or Skip</strong><small>Answer honestly, or use one of your 2 skips.</small></button></div><div class="card" style="margin-top:20px"><span class="eyebrow">OUR CHAT</span><div id="chat" class="chat"></div><form id="chat-form" class="add-task"><input id="chat-input" maxlength="500" placeholder="Say something nice…" required><button aria-label="Send">➤</button></form></div>`; if(!S.demo){ loadChat(); loadDaily(); } else $("#chat").innerHTML=`<div class="empty">Sign in to chat with each other.</div>`; return; }
+  if(p==="surprises") return el.innerHTML=head("Little Surprises","A small detour from the ordinary.")+`<div class="card game-box"><div class="big" id="fx">Tap something below ✨</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn btn-primary" data-act="fortune">🥠 Fortune</button><button class="btn btn-outline" data-act="wheel">🎡 Activity wheel</button><button class="btn btn-outline" data-act="secret">🎁 Mystery box</button></div></div>`;
+  if(p==="challenges") return el.innerHTML=head("The Challenge Board","Small invitations to do something different.")+`<div class="card game-box"><div class="big" id="fx">Ready for a little challenge?</div><button class="btn btn-primary" data-act="chal">Give me a challenge →</button><p class="scoreline">Do it together, then tell each other how it went.</p></div>`;
+  if(p==="capsule") return capsulePage();
+  if(p==="archive") return archivePage();
+  if(p==="thinktank") return thinkPage();
+  const i=SOON[p]; el.innerHTML=head(i[0],i[1])+`<div class="coming"><div class="card"><h3>${i[0]}</h3><p class="muted">${i[2]}</p></div><div class="card"><h3>Coming next</h3><p class="muted">This module is planned for the next build. Tell me which one you want first!</p></div></div>`;
+}
+const head=(t,s)=>`<section class="welcome-row"><div><span class="eyebrow">OUR LITTLE CORNER</span><h1>${t}</h1><p class="muted">${s}</p></div></section>`;
+function homeHTML(){
+  const solo=!S.demo&&S.role==="owner"&&!S.partner;
+  const hr=new Date().getHours(), greet=hr<12?"Good morning":hr<18?"Good afternoon":"Good evening";
+  return `<section class="welcome-row"><div><span class="eyebrow">A PLACE TO LAND</span><h1>${greet}, ${esc(myName())}.</h1><p class="muted">A little corner for the things worth sharing.</p></div><div class="date-chip"><span>✦</span><div><small>TODAY</small><strong>${new Date().toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"})}</strong></div></div></section>
+  ${solo?`<div class="invite">Invite ${esc(herName())} with this code: <b>${esc(S.space.invite_code)}</b> <button class="text-link" data-act="copy">Copy</button></div>`:""}
+  <section class="hero-panel"><div class="hero-copy"><span class="eyebrow">YOUR SHARED SPACE</span><h2>Small moments.<br><em>Good memories.</em></h2><p>Make room for a game, a new idea, or one more thing to remember.</p><button class="btn btn-light" data-page="playroom">Open the Playroom ↗</button></div><div class="hero-art"><div class="sun"></div><div class="arch"></div><div class="star sa">✦</div><div class="star sb">✳</div></div></section>
+  <section class="section-heading"><span class="eyebrow">A LITTLE STRUCTURE</span><h2>Today's to-do list</h2><p class="muted">Your plans, your pace.</p></section>
+  <section class="grid2"><article class="card"><div class="todo-head"><div class="mark">${esc(myName()[0].toUpperCase())}</div><div><strong>${esc(myName())}</strong><small>Today's intentions</small></div><span class="pill" id="my-prog">0 / 0 done</span></div>
+  <form id="task-form" class="add-task"><input id="task-input" maxlength="180" placeholder="Add something you want to do…" required><button aria-label="Add task">+</button></form><div id="my-tasks"></div><div class="todo-foot" id="my-sum"></div></article>
+  <article class="card"><div class="todo-head"><div class="mark pk">${esc(herName()[0].toUpperCase())}</div><div><strong>${esc(herName())}</strong><small>Today's intentions</small></div><span class="pill" id="her-prog">0 / 0 done</span></div><div id="her-tasks"></div><div class="cheer" id="cheer"></div><div class="todo-foot" id="her-sum"></div></article></section>
+  <section class="grid3"><article class="fc c-blue"><span class="eyebrow">PLAY</span><h3>Playroom</h3><p>Tic-Tac-Toe, Hangman, Memory Match and more.</p><button class="text-link" data-page="playroom">Play now →</button></article>
+  <article class="fc c-vio"><span class="eyebrow">TODAY'S CONVERSATION</span><h3 id="daily-q">${esc(pick(QUESTIONS))}</h3><button class="text-link" data-act="question">Another question ↻</button></article>
+  <article class="fc c-pink"><span class="eyebrow">YOUR CORNER, SO FAR</span><h3>Little by little</h3><div class="stats"><div><strong id="stat-tasks">0</strong><small>Tasks done</small></div><div><strong>${store.get("wins",0)}</strong><small>Game wins</small></div><div><strong id="stat-streak">0</strong><small>Day streak</small></div></div></article></section>
+  <section class="card" style="margin-top:18px"><span class="eyebrow">CHECK IN</span><h3 style="margin:6px 0 12px">How are you feeling?</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${["😊","😴","🥰","😤","😢","🤩"].map(m=>`<button class="btn btn-ghost" style="width:auto;margin:0" data-act="ping" data-v="is feeling ${m} right now">${m}</button>`).join("")}<button class="btn btn-primary" data-act="ping" data-v="is thinking of you 💙">💙 Thinking of you</button></div></section>
+  <section class="card" style="margin-top:18px"><span class="eyebrow">COUNTDOWNS</span><h3 style="margin:6px 0 12px">Things we're looking forward to</h3><div id="events"></div><form id="event-form" class="add-task" style="margin-top:12px"><input id="event-title" maxlength="80" placeholder="Event (e.g. Our trip)" required><input id="event-date" type="date" required style="max-width:160px"><button aria-label="Add event">+</button></form></section>
+  <footer class="page-footer">Made with intention ✦ Our Little Corner</footer>`;
+}
+
+/* ---------- games ---------- */
+function showGame(g){ clearInterval(S.napTimer); clearInterval(S.napTick);
+  const el=$("#page-content"); S.page="playroom"; $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page==="playroom")); $("#page-label").textContent="PLAYROOM";
+  if(!g){ el.innerHTML=head("The Playroom","A little friendly competition, a lot of fun.")+`<div class="grid3" style="margin-top:0">${[["ttt","⭕","Tic-Tac-Toe","You vs the computer"],["hangman","🔤","Hangman","Guess the word"],["memory","🃏","Memory Match","Find all the pairs"],["trivia","🧠","Brain Battle","Two players, one phone"],["word","🔎","Word Detective","Daily 5-letter word"],["nap","✍️","Name Animal Place Thing","Live, you vs her"],["truth","🎭","Truth or Skip","2 skips each"],["wyr","⚖️","Would You Rather","Pick a side"]].map(x=>`<button class="game-tile" data-act="game" data-v="${x[0]}"><span class="ic">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join("")}</div>`; return; }
+  el.innerHTML=`<button class="text-button back" data-act="game" data-v="">← All games</button><div class="card game-box" id="game"></div>`; ({ttt,hangman,memory,wyr,trivia,word:wordle,nap,truth:truthskip}[g])();
+}
+const win=()=>store.set("wins",store.get("wins",0)+1);
+function ttt(){
+  const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]]; let b=Array(9).fill(""),over=false;
+  const winner=bd=>{for(const l of L) if(bd[l[0]]&&bd[l[0]]===bd[l[1]]&&bd[l[0]]===bd[l[2]]) return l; return null};
+  const mm=(bd,p)=>{const w=winner(bd); if(w) return bd[w[0]]==="O"?1:-1; if(bd.every(Boolean)) return 0; let best=p==="O"?-2:2;
+    bd.forEach((c,i)=>{ if(c) return; bd[i]=p; const s=mm(bd,p==="O"?"X":"O"); bd[i]=""; best=p==="O"?Math.max(best,s):Math.min(best,s); }); return best; };
+  const best=()=>{ let bs=-2,mv=-1; b.forEach((c,i)=>{ if(c) return; b[i]="O"; const s=mm(b,"X"); b[i]=""; if(s>bs){bs=s;mv=i} }); return mv; };
+  const draw=msg=>{ const w=winner(b); $("#game").innerHTML=`<span class="eyebrow">TIC-TAC-TOE</span><div class="big">${msg}</div><div class="ttt">${b.map((c,i)=>`<button class="cell ${c.toLowerCase()} ${w&&w.includes(i)?"win":""}" data-i="${i}" ${c||over?"disabled":""} aria-label="Square ${i+1}">${c}</button>`).join("")}</div><button class="btn btn-outline" id="again">New game</button><p class="scoreline">You are X (blue). The computer plays perfectly, so a draw is a good result!</p>`;
+    $("#again").onclick=ttt; $$(".cell").forEach(c=>c.onclick=()=>{ const i=+c.dataset.i; b[i]="X"; if(winner(b)){over=true;win();return draw("You won! 🎉")} if(b.every(Boolean)){over=true;return draw("A draw. Well played.")} b[best()]="O"; if(winner(b)){over=true;return draw("The computer won this one.")} if(b.every(Boolean)){over=true;return draw("A draw. Well played.")} draw("Your move."); }); };
+  draw("Your move.");
+}
+function hangman(){
+  const w=pick(WORDS); const got=new Set(); let lives=6;
+  const draw=()=>{ const done=[...w].every(c=>got.has(c)), dead=lives<=0;
+    $("#game").innerHTML=`<span class="eyebrow">HANGMAN</span><div class="word">${[...w].map(c=>got.has(c)||dead?c:"_").join(" ")}</div><div>${"💙".repeat(lives)}${"🖤".repeat(6-lives)}</div><div class="big">${done?"You got it! 🎉":dead?"Out of hearts. Try again!":"Pick a letter"}</div>
+    <div class="keys">${"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(c=>`<button class="key ${got.has(c)&&w.includes(c)?"hit":""}" data-k="${c}" ${got.has(c)||done||dead?"disabled":""}>${c}</button>`).join("")}</div><button class="btn btn-outline" id="again">New word</button>`;
+    $("#again").onclick=hangman; $$(".key").forEach(k=>k.onclick=()=>{ const c=k.dataset.k; got.add(c); if(!w.includes(c)) lives--; if([...w].every(x=>got.has(x))) win(); draw(); }); };
+  draw();
+}
+function memory(){
+  const e=["💙","⭐","🌙","🔥","🎧","🌊","🦋","🍀"]; const deck=[...e,...e].sort(()=>Math.random()-.5); let open=[],matched=new Set(),moves=0,lock=false;
+  const draw=()=>{ const done=matched.size===16;
+    $("#game").innerHTML=`<span class="eyebrow">MEMORY MATCH</span><div class="big">${done?`All matched in ${moves} moves! 🎉`:`Moves: ${moves}`}</div><div class="mem">${deck.map((c,i)=>`<button class="mc ${open.includes(i)||matched.has(i)?"open":""} ${matched.has(i)?"matched":""}" data-i="${i}" aria-label="Card ${i+1}">${open.includes(i)||matched.has(i)?c:"?"}</button>`).join("")}</div><button class="btn btn-outline" id="again">Shuffle</button>`;
+    $("#again").onclick=memory; $$(".mc").forEach(c=>c.onclick=()=>{ const i=+c.dataset.i; if(lock||open.includes(i)||matched.has(i)) return; open.push(i);
+      if(open.length===2){ moves++; if(deck[open[0]]===deck[open[1]]){ open.forEach(x=>matched.add(x)); open=[]; if(matched.size===16) win(); draw(); } else { lock=true; draw(); setTimeout(()=>{open=[];lock=false;draw()},800); } } else draw(); }); };
+  draw();
+}
+function wyr(){
+  const q=pick(WYR);
+  $("#game").innerHTML=`<span class="eyebrow">WOULD YOU RATHER</span><div class="wyr"><button data-c="0">${esc(q[0])}</button><div class="muted">or</div><button data-c="1">${esc(q[1])}</button></div><p class="scoreline" id="wyr-msg">Both pick, then tell each other why.</p><button class="btn btn-outline" id="again">Next one</button>`;
+  $("#again").onclick=wyr; $$(".wyr button").forEach(b=>b.onclick=()=>{ $("#wyr-msg").textContent=`You picked: ${q[b.dataset.c]}. Now guess what ${herName()} chose!`; });
+}
+
+/* ---------- countdowns ---------- */
+async function loadEvents(){
+  if(S.demo) S.events=store.get("demo-events",[]);
+  else { const {data,error}=await S.sb.from("events").select("*").eq("space_id",S.space.id).order("event_date"); if(error) return toast(error.message); S.events=data||[]; }
+  const el=$("#events"); if(!el) return;
+  const ms=new Date(new Date().toDateString()).getTime();
+  el.innerHTML=S.events.length?S.events.map(e=>{const d=Math.round((new Date(e.event_date+"T00:00:00")-ms)/864e5);
+    return `<div class="task-row"><span class="t"><b>${esc(e.title)}</b></span><span class="pill">${d>0?d+" days to go":d===0?"Today! 🎉":Math.abs(d)+" days ago"}</span><button class="del" data-act="delevt" data-v="${esc(e.id)}" aria-label="Delete event">×</button></div>`}).join(""):`<div class="empty">Add a date and the countdown begins.</div>`;
+}
+async function delEvent(id){ if(S.demo){S.events=S.events.filter(e=>e.id!==id);store.set("demo-events",S.events)} else { const {error}=await S.sb.from("events").delete().eq("id",id); if(error) toast(error.message); } loadEvents(); }
+/* ---------- forms ---------- */
+async function onSubmit(e){
+  const id=e.target.id;
+  if(id==="event-form"){ e.preventDefault(); const title=$("#event-title").value.trim(), date=$("#event-date").value;
+    if(S.demo){ S.events=[...(S.events||[]),{id:"e"+Date.now(),title,event_date:date}].sort((a,b)=>a.event_date.localeCompare(b.event_date)); store.set("demo-events",S.events); }
+    else { const {error}=await S.sb.from("events").insert({space_id:S.space.id,created_by:S.user.id,title,event_date:date}); if(error) return toast(error.message); }
+    $("#event-title").value=""; loadEvents(); }
+  if(id==="chat-form"){ e.preventDefault(); const i=$("#chat-input"), body=i.value.trim(); if(!body) return;
+    const {error}=await S.sb.from("messages").insert({space_id:S.space.id,sender_id:S.user.id,body}); if(error) return toast(error.message); i.value=""; loadChat(); }
+  if(id.startsWith("list-form-")){ e.preventDefault(); const k=id.slice(10), i=$("#"+id+" input"); const {error}=await S.sb.from("shared_lists").insert({space_id:S.space.id,created_by:S.user.id,kind:k,title:i.value.trim()}); if(error) return toast(error.message); archivePage(); }
+  if(id==="archive-form"){ e.preventDefault(); const f=$("#mem-file").files[0]; let path=null;
+    if(f){ if(f.size>5e6) return toast("Photo must be under 5 MB."); path=`${S.space.id}/${crypto.randomUUID()}.${f.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g,"")}`; const up=await S.sb.storage.from("memories").upload(path,f); if(up.error) return toast(up.error.message); }
+    const {error}=await S.sb.from("memories").insert({space_id:S.space.id,created_by:S.user.id,title:$("#mem-title").value.trim(),description:$("#mem-desc").value.trim(),image_url:path,happened_on:$("#mem-date").value||today()}); if(error) return toast(error.message); toast("Memory saved 📸"); archivePage(); }
+  if(id==="daily-form"){ e.preventDefault(); const {error}=await S.sb.from("conversation_responses").insert({space_id:S.space.id,user_id:S.user.id,question:dailyQ(),answer:$("#daily-a").value.trim(),day:today()}); if(error) return toast(error.message); loadDaily(); }
+  if(id==="capsule-form"){ e.preventDefault(); const d=new Date($("#cap-date").value+"T00:00:00");
+    const {data,error}=await S.sb.rpc("create_capsule",{capsule_title:$("#cap-title").value.trim(),reveal:d.toISOString()}); if(error) return toast(error.message); toast("Capsule created 🕰️ Now each of you writes a letter."); capsulePage(data); }
+}
+async function loadChat(){
+  const {data,error}=await S.sb.from("messages").select("*").eq("space_id",S.space.id).order("created_at",{ascending:false}).limit(50); if(error) return toast(error.message); await loadReactions();
+  const el=$("#chat"); if(!el) return;
+  el.innerHTML=(data||[]).reverse().map(m=>`<div class="bubble ${m.sender_id===S.user.id?"me":""}">${esc(m.body)}${rb("message",m.id)}</div>`).join("")||`<div class="empty">No messages yet. Say hi 💙</div>`; el.scrollTop=el.scrollHeight;
+}
+async function capsulePage(openId){
+  clearInterval(S.napTick); const el=$("#page-content");
+  if(S.demo) return el.innerHTML=head("The Time Capsule","Written together, opened together.")+`<div class="card"><span class="eyebrow">PREVIEW</span><h3>How it works</h3><p class="muted">1. One of you creates a capsule with a title and an open date.<br>2. Each of you writes a letter (drafts can be edited).<br>3. When you seal it, nobody can read it, not even you, until the open date.<br>4. On that day, both letters appear for both of you.<br><br>Capsules are saved online, so this works once you sign in with your own accounts.</p></div>`;
+  const {data:caps,error}=await S.sb.from("time_capsules").select("*").eq("space_id",S.space.id).order("reveal_at"); if(error) return toast(error.message);
+  const left=c=>{const ms=new Date(c.reveal_at)-new Date(); if(ms<=0) return "Open now 🎉"; const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4); return `${d}d ${h}h ${m}m to go`;};
+  let detail="";
+  const c=(caps||[]).find(x=>x.id===openId); S.capId=openId;
+  if(c){ const revealed=new Date(c.reveal_at)<=new Date();
+    const {data:prog}=await S.sb.rpc("capsule_progress",{cid:c.id}), mySealed=(prog||[]).some(p=>p.author_id===S.user.id), herSealed=(prog||[]).some(p=>p.author_id!==S.user.id);
+    if(revealed){ const {data:notes}=await S.sb.from("capsule_notes").select("*").eq("capsule_id",c.id);
+      detail=`<div class="card" style="margin-bottom:18px"><span class="eyebrow">OPENED · ${esc(c.title)}</span>${(notes||[]).map(n=>`<div class="card" style="margin-top:12px;background:var(--s2)"><b>${esc(n.author_id===S.user.id?myName():herName())}</b><p style="white-space:pre-wrap">${esc(n.body)}</p></div>`).join("")||`<div class="empty">Nobody sealed a letter this time.</div>`}</div>`; }
+    else if(mySealed){ detail=`<div class="card" style="margin-bottom:18px"><span class="eyebrow">${esc(c.title)} · SEALED 🔒</span><div class="big" id="cap-cd">${left(c)}</div><p class="muted">Your letter is locked. Neither of you can read anything until ${new Date(c.reveal_at).toLocaleDateString()}. ${herSealed?`${esc(herName())} has sealed hers too. 💙`:`Waiting for ${esc(herName())} to seal hers.`}</p></div>`; S.napTick=setInterval(()=>{const n=$("#cap-cd"); if(n) n.textContent=left(c)},30000); }
+    else { const {data:dr}=await S.sb.from("capsule_notes").select("body").eq("capsule_id",c.id).eq("author_id",S.user.id).maybeSingle();
+      detail=`<div class="card stack" style="margin-bottom:18px"><span class="eyebrow">${esc(c.title)} · OPENS ${new Date(c.reveal_at).toLocaleDateString()}</span><label>Your letter<textarea id="cap-body" rows="9" maxlength="12000" placeholder="Write to both of you, to the future…">${esc(dr?.body||"")}</textarea></label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-outline" data-act="capsave">Save draft</button><button class="btn btn-primary" data-act="capseal">Seal forever 🔒</button></div><p class="fine-print">Drafts can be edited. Once sealed, you will not be able to read or change it until the capsule opens. ${herSealed?`${esc(herName())} has already sealed hers.`:""}</p></div>`; } }
+  el.innerHTML=head("The Time Capsule","Written together, opened together.")+detail+`<div class="grid2"><form id="capsule-form" class="card stack"><span class="eyebrow">NEW CAPSULE</span><label>Title<input id="cap-title" required maxlength="80" placeholder="e.g. Us in one year"></label><label>Opens on<input id="cap-date" type="date" required></label><button class="btn btn-primary">Create capsule</button><p class="fine-print">Both of you write a letter. Both are revealed to both of you on the date.</p></form><div class="card"><span class="eyebrow">OUR CAPSULES</span>${(caps||[]).map(x=>`<div class="task-row"><span class="t"><b>${esc(x.title)}</b><br><small class="muted">${new Date(x.reveal_at).toLocaleDateString()} · ${left(x)}</small></span><button class="btn btn-ghost" style="width:auto;margin:0" data-act="capopen" data-v="${x.id}">Open</button></div>`).join("")||`<div class="empty">No capsules yet.</div>`}</div></div>`;
+}
+async function capWrite(seal){
+  const body=($("#cap-body")?.value||"").trim(); if(seal&&!body) return toast("Write something first.");
+  if(seal&&!confirm("Seal this letter? You will NOT be able to read or edit it until the capsule opens.")) return;
+  const {error}=await S.sb.rpc("write_capsule_note",{cid:S.capId,note:body,seal}); if(error) return toast(error.message);
+  toast(seal?"Sealed 🔒":"Draft saved."); capsulePage(S.capId);
+}
+/* ---------- more games ---------- */
+function truthskip(){
+  const Q=["What is your most embarrassing moment?","What is something you have never told anyone?","What is your biggest fear?","Who was your first crush?","What is a habit you wish you could drop?","What do you secretly love that others find odd?","What is the best compliment you ever got?","What is one thing you'd change about your past?","What is your guilty-pleasure song?","What made you smile about me this week?"];
+  const P=[myName(),herName()]; let turn=0,skips=[2,2],n=0;
+  const draw=(q)=>{ $("#game").innerHTML=`<span class="eyebrow">TRUTH OR SKIP</span><div class="big">${esc(P[turn])}, your truth:</div><div class="big" style="color:var(--sky)">${esc(q)}</div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn btn-primary" id="ans">I answered ✓</button><button class="btn btn-outline" id="skp" ${skips[turn]?"":"disabled"}>Skip (${skips[turn]} left)</button></div><p class="scoreline">${esc(P[0])}: ${skips[0]} skips left · ${esc(P[1])}: ${skips[1]} skips left · Round ${n+1}</p>`;
+    $("#ans").onclick=()=>{n++;turn=1-turn;draw(pick(Q))}; $("#skp").onclick=()=>{skips[turn]--;n++;turn=1-turn;draw(pick(Q))}; };
+  draw(pick(Q));
+}
+function trivia(){
+  const Q=[["Largest planet?",["Mars","Jupiter","Venus","Earth"],1],["How many continents?",["5","6","7","8"],2],["Capital of Nigeria?",["Lagos","Abuja","Kano","Ibadan"],1],["Chemical symbol for water?",["H2O","CO2","O2","NaCl"],0],["Fastest land animal?",["Lion","Horse","Cheetah","Leopard"],2],["How many days in a leap year?",["365","366","364","367"],1],["Which colour do blue + yellow make?",["Green","Purple","Orange","Brown"],0],["Smallest prime number?",["0","1","2","3"],2]].sort(()=>Math.random()-.5);
+  const P=[myName(),herName()]; let i=0,sc=[0,0];
+  const draw=()=>{ if(i>=Q.length){ const w=sc[0]===sc[1]?"It's a tie! 🤝":`${P[sc[0]>sc[1]?0:1]} wins! 🎉`; if(sc[0]>sc[1]) win(); $("#game").innerHTML=`<span class="eyebrow">BRAIN BATTLE</span><div class="big">${w}</div><p class="scoreline">${esc(P[0])} ${sc[0]} — ${sc[1]} ${esc(P[1])}</p><button class="btn btn-outline" id="again">Rematch</button>`; $("#again").onclick=trivia; return; }
+    const t=i%2, q=Q[i]; $("#game").innerHTML=`<span class="eyebrow">BRAIN BATTLE · ${esc(P[t])}'s turn</span><div class="big">${esc(q[0])}</div><div class="wyr">${q[1].map((o,k)=>`<button data-k="${k}">${esc(o)}</button>`).join("")}</div><p class="scoreline">${esc(P[0])} ${sc[0]} — ${sc[1]} ${esc(P[1])} · Pass the phone each turn</p>`;
+    $$(".wyr button").forEach(b=>b.onclick=()=>{ if(+b.dataset.k===q[2]) sc[t]++; i++; draw(); }); };
+  draw();
+}
+
+async function ping(msg){ if(S.demo) return toast("Sign in to send this."); const {error}=await S.sb.from("pings").insert({space_id:S.space.id,sender_id:S.user.id,msg}); toast(error?error.message:"Sent 💙"); }
+async function listDone(id){ const l=S.lists.find(x=>x.id===id); await S.sb.from("shared_lists").update({is_done:!l.is_done}).eq("id",id); archivePage(); }
+async function listDel(id){ await S.sb.from("shared_lists").delete().eq("id",id).eq("created_by",S.user.id); archivePage(); }
+async function archivePage(){
+  const el=$("#page-content"); if(S.demo) return el.innerHTML=head("Our Archive","A home for things worth keeping.")+`<div class="card"><span class="eyebrow">PREVIEW</span><h3>What lives here</h3><p class="muted">Photo memories with a title, date and note · your shared bucket list · songs for each other · emoji reactions.<br><br>These are saved online, so they work once you sign in with your own accounts.</p></div>`;
+  const a=await S.sb.from("memories").select("*").eq("space_id",S.space.id).order("created_at",{ascending:false}), mem=a.data||[];
+  const paths=mem.filter(m=>m.image_url).map(m=>m.image_url);
+  if(paths.length){ const {data}=await S.sb.storage.from("memories").createSignedUrls(paths,3600); (data||[]).forEach(d=>{const m=mem.find(x=>x.image_url===d.path); if(m) m.url=d.signedUrl}); }
+  await loadReactions(); const l=await S.sb.from("shared_lists").select("*").eq("space_id",S.space.id).order("created_at"); S.lists=l.data||[];
+  const box=(k,t,ph)=>`<div class="card"><span class="eyebrow">${t}</span>${S.lists.filter(x=>x.kind===k).map(x=>`<div class="task-row ${x.is_done?"done":""}"><input type="checkbox" ${x.is_done?"checked":""} data-act="listdone" data-v="${x.id}" aria-label="Done"><span class="t">${esc(x.title)}</span>${x.created_by===S.user.id?`<button class="del" data-act="listdel" data-v="${x.id}" aria-label="Remove">×</button>`:""}</div>`).join("")||`<div class="empty">Nothing yet.</div>`}<form id="list-form-${k}" class="add-task" style="margin-top:10px"><input maxlength="120" placeholder="${ph}" required><button aria-label="Add">+</button></form></div>`;
+  el.innerHTML=head("Our Archive","A home for things worth keeping.")+`<form id="archive-form" class="card stack"><span class="eyebrow">NEW MEMORY</span><label>Title<input id="mem-title" required maxlength="80"></label><label>What happened?<input id="mem-desc" maxlength="300"></label><label>Date<input id="mem-date" type="date"></label><label>Photo (max 5 MB)<input id="mem-file" type="file" accept="image/*"></label><button class="btn btn-primary">Save memory 📸</button></form><div class="gal">${mem.map(m=>`<figure class="card">${m.url?`<img src="${esc(m.url)}" alt="${esc(m.title)}" loading="lazy">`:""}<strong>${esc(m.title)}</strong><small class="muted">${esc(m.happened_on||"")} ${esc(m.description||"")}</small>${rb("memory",m.id)}</figure>`).join("")}</div><div class="grid2" style="margin-top:18px">${box("bucket","OUR BUCKET LIST","A place or goal…")}${box("song","SONGS FOR EACH OTHER","Song – artist")}</div>`;
+}
+const RIDDLES=[["I have keys but no locks. What am I?","keyboard"],["The more you take, the more you leave behind. What am I?","footsteps"],["What has hands but cannot clap?","clock"],["What gets wetter the more it dries?","towel"],["I speak without a mouth and hear without ears. What am I?","echo"],["What can travel the world while staying in a corner?","stamp"]];
+function thinkPage(){
+  const done=store.get("riddles",{});
+  $("#page-content").innerHTML=head("The Think Tank","Two minds, one mystery. Solve these together.")+`<div class="grid2">${RIDDLES.map((r,i)=>`<div class="card"><span class="eyebrow">RIDDLE ${i+1} ${done[i]?"· SOLVED ✓":""}</span><div class="big" style="font-size:19px">${r[0]}</div><div class="add-task"><input id="r${i}" placeholder="Your answer" ${done[i]?"disabled value=\""+r[1]+"\"":""}><button data-act="riddle" data-v="${i}" aria-label="Check">✓</button></div></div>`).join("")}</div>`;
+}
+function riddle(i){ const v=$("#r"+i).value.trim().toLowerCase(); if(!v) return; if(v.includes(RIDDLES[i][1])){ const d=store.get("riddles",{}); d[i]=1; store.set("riddles",d); win(); toast("Correct! 🎉"); thinkPage(); } else toast("Not quite. Think together!"); }
+function wordle(){
+  const W=["BLUES","NIGHT","HEART","SMILE","DREAM","LIGHT","MUSIC","SWEET","PEACE","BRAVE","OCEAN","STARS","LAUGH","TRUST","DANCE","HAPPY","MAGIC","CLOUD","FLAME","GRACE"], ans=W[Math.floor(Date.now()/864e5)%W.length]; const G=[];
+  const score=g=>{ const r=Array(5).fill("a"), left=[...ans]; [...g].forEach((c,i)=>{if(c===ans[i]){r[i]="c";left[i]=null}}); [...g].forEach((c,i)=>{if(r[i]==="a"&&left.includes(c)){r[i]="p";left[left.indexOf(c)]=null}}); return r; };
+  const col={c:"background:var(--mint);color:#04060c",p:"background:var(--gold);color:#04060c",a:"background:var(--s2)"};
+  const draw=()=>{ const won=G.includes(ans), over=won||G.length>=6;
+    $("#game").innerHTML=`<span class="eyebrow">WORD DETECTIVE · TODAY'S WORD</span><div style="display:grid;gap:6px;margin:16px auto;max-width:280px">${Array.from({length:6},(_,r)=>`<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px">${Array.from({length:5},(_,c)=>{const g=G[r];return `<div style="aspect-ratio:1;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;font:800 22px var(--serif);${g?col[score(g)[c]]:""}">${g?g[c]:""}</div>`}).join("")}</div>`).join("")}</div>${over?`<div class="big">${won?"Got it! 🎉":"The word was "+ans}</div>`:`<div class="add-task"><input id="wg" maxlength="5" placeholder="5-letter guess" autocomplete="off"><button id="wgo" aria-label="Guess">→</button></div>`}<p class="scoreline">Green = right spot · Gold = wrong spot. Same word for both of you today!</p>`;
+    if(won&&!G.won){ win(); G.won=1; } const b=$("#wgo"); if(b) b.onclick=()=>{ const v=$("#wg").value.trim().toUpperCase(); if(!/^[A-Z]{5}$/.test(v)) return toast("Enter exactly 5 letters."); G.push(v); draw(); }; };
+  draw();
+}
+
+const dailyQ=()=>QUESTIONS[Math.floor(Date.now()/864e5)%QUESTIONS.length];
+async function loadDaily(){
+  const el=$("#dailyq"); if(!el) return;
+  const {data,error}=await S.sb.from("conversation_responses").select("*").eq("space_id",S.space.id).eq("day",today()); if(error) return toast(error.message);
+  const mine=(data||[]).find(r=>r.user_id===S.user.id), her=(data||[]).find(r=>r.user_id!==S.user.id);
+  el.innerHTML=`<span class="eyebrow">TODAY'S QUESTION · ANSWERS REVEAL WHEN BOTH OF YOU REPLY</span><div class="big">${esc(dailyQ())}</div>`+(mine?`<div class="bubble me">${esc(mine.answer)}</div>`+(her?`<div class="bubble" style="margin-top:8px"><b>${esc(herName())}:</b> ${esc(her.answer)}</div>`:`<p class="scoreline">Waiting for ${esc(herName())} to answer… 💙</p>`):`<form id="daily-form" class="add-task"><input id="daily-a" maxlength="400" placeholder="Your answer" required><button aria-label="Submit answer">✓</button></form>`);
+}
+async function loadStreak(){
+  const el=$("#stat-streak"); if(!el||S.demo||!S.sb) return;
+  const {data}=await S.sb.from("daily_tasks").select("task_date").eq("owner_id",S.user.id).eq("is_done",true).order("task_date",{ascending:false}).limit(400);
+  const days=new Set((data||[]).map(r=>r.task_date)), f=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`; let n=0,d=new Date();
+  if(!days.has(f(d))) d.setDate(d.getDate()-1); while(days.has(f(d))){n++;d.setDate(d.getDate()-1)} el.textContent=n;
+}
+
+/* ---------- reactions ---------- */
+async function loadReactions(){ const {data}=await S.sb.from("reactions").select("*").eq("space_id",S.space.id); S.rx=data||[]; }
+const rb=(type,id)=>`<div class="rx">${["❤️","😂","👍"].map(e=>{const l=(S.rx||[]).filter(r=>r.target_id===id&&r.emoji===e), mine=l.some(r=>r.user_id===S.user.id); return `<button class="${mine?"on":""}" data-act="react" data-v="${type}|${id}|${e}" aria-label="React ${e}">${e}${l.length?" "+l.length:""}</button>`}).join("")}</div>`;
+async function react(v){
+  const [type,id,emoji]=v.split("|"), mine=(S.rx||[]).find(r=>r.target_id===id&&r.emoji===emoji&&r.user_id===S.user.id);
+  const {error}=mine?await S.sb.from("reactions").delete().eq("id",mine.id):await S.sb.from("reactions").insert({space_id:S.space.id,user_id:S.user.id,target_type:type,target_id:id,emoji});
+  if(error) return toast(error.message); type==="message"?loadChat():archivePage();
+}
+/* ---------- live Name / Animal / Place / Thing ---------- */
+const CATS=["name","animal","place","thing"];
+async function napNew(){ const letter=pick([..."ABCDEFGHIJKLMNOPRSTW"]); const {error}=await S.sb.from("nap_rounds").insert({space_id:S.space.id,created_by:S.user.id,letter}); if(error) return toast(error.message); $("#game").dataset.form=""; nap(); }
+async function nap(){
+  const g=$("#game"); clearInterval(S.napTimer); clearInterval(S.napTick);
+  if(S.demo) return g.innerHTML=`<span class="eyebrow">NAME · ANIMAL · PLACE · THING</span><div class="big">Sign in so you and ${esc(herName())} can play live.</div>`;
+  const draw=async()=>{
+    const el=$("#game"); if(!el) return clearInterval(S.napTimer);
+    const {data:rs}=await S.sb.from("nap_rounds").select("*").eq("space_id",S.space.id).order("created_at",{ascending:false}).limit(1), r=rs?.[0];
+    if(!r){ el.dataset.form=""; el.innerHTML=`<span class="eyebrow">NAME · ANIMAL · PLACE · THING</span><div class="big">Ready when you are. Both of you open this game, then start.</div><button class="btn btn-primary" data-act="napnew">Start a round</button>`; return; }
+    const {data:ans}=await S.sb.from("nap_answers").select("*").eq("round_id",r.id), mine=(ans||[]).find(a=>a.user_id===S.user.id), her=(ans||[]).find(a=>a.user_id!==S.user.id);
+    if(!mine){ if(el.dataset.form===r.id) return; el.dataset.form=r.id; let t=60;
+      el.innerHTML=`<span class="eyebrow">LETTER</span><div class="word" style="font-size:64px;margin:6px 0">${r.letter}</div><div class="pill" id="napt">60s</div><form id="nap-form" class="stack" style="text-align:left;margin-top:14px">${CATS.map(c=>`<label>${c[0].toUpperCase()+c.slice(1)} starting with ${r.letter}<input id="n-${c}" maxlength="40" autocomplete="off"></label>`).join("")}<button class="btn btn-primary">Submit</button></form>`;
+      const send=async()=>{ clearInterval(S.napTick); const row={round_id:r.id,space_id:S.space.id,user_id:S.user.id}; CATS.forEach(c=>row[c]=($("#n-"+c)?.value||"").trim()); const {error}=await S.sb.from("nap_answers").insert(row); if(error&&!/duplicate/i.test(error.message)) toast(error.message); el.dataset.form=""; draw(); };
+      $("#nap-form").onsubmit=ev=>{ev.preventDefault();send()}; S.napTick=setInterval(()=>{t--; const n=$("#napt"); if(n) n.textContent=t+"s"; if(t<=0) send();},1000); return; }
+    const L=r.letter.toLowerCase(), sc=(a,b)=>CATS.reduce((n,c)=>{const v=(a[c]||"").trim().toLowerCase(); return n+(!v||v[0]!==L?0:b&&(b[c]||"").trim().toLowerCase()===v?5:10)},0);
+    const row=c=>`<tr><td>${c}</td><td>${esc(mine[c]||"–")}</td><td>${her?esc(her[c]||"–"):"…"}</td></tr>`;
+    if(her&&!el.dataset.won){ el.dataset.won=r.id; if(sc(mine,her)>sc(her,mine)) win(); }
+    el.innerHTML=`<span class="eyebrow">LETTER ${r.letter}</span><table class="nap-t"><tr><th></th><th>${esc(myName())}</th><th>${esc(herName())}</th></tr>${CATS.map(row).join("")}<tr><th>Score</th><th>${sc(mine,her)}</th><th>${her?sc(her,mine):"…"}</th></tr></table><p class="scoreline">${her?"10 points for a valid answer, 5 if you both wrote the same one.":`Waiting for ${esc(herName())} to finish… 💙`}</p><button class="btn btn-outline" data-act="napnew">New round</button>`;
   };
-  function toast(message){const el=document.createElement("div");el.className="toast";el.textContent=message;$("#toast-region").append(el);setTimeout(()=>el.remove(),3500)}
-  function localDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
-  function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-  function displayName(){return state.profile?.display_name || state.user?.email?.split("@")[0] || "friend"}
-  function init(){
-    const now=new Date();$("#today-label").textContent=now.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
-    $("#date-chip-text").textContent=now.toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"});
-    $("#daily-question").textContent=questions[Math.floor(Math.random()*questions.length)];
-    $$("[data-auth-tab]").forEach(b=>b.addEventListener("click",()=>setAuthMode(b.dataset.authTab)));
-    $("#auth-form").addEventListener("submit",authSubmit);
-    $("#create-space-form").addEventListener("submit",createSpace);
-    $("#join-space-form").addEventListener("submit",joinSpace);
-    $("#setup-signout").addEventListener("click",signOut);
-    $("#signout-button").addEventListener("click",signOut);
-    $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
-    document.addEventListener("click",e=>{
-      const gameButton=e.target.closest("[data-game-action]"); if(gameButton){e.preventDefault();handleGameAction(gameButton.dataset.gameAction);return;}
-      const capsuleButton=e.target.closest("[data-capsule-action]"); if(capsuleButton){e.preventDefault();handleCapsuleAction(capsuleButton.dataset.capsuleAction,capsuleButton.dataset.id);return;}
-      const archiveDelete=e.target.closest("[data-archive-delete]"); if(archiveDelete){e.preventDefault();deleteArchiveMemory(archiveDelete.dataset.archiveDelete);return;}
-      const challengeDone=e.target.closest("[data-challenge-done]"); if(challengeDone){e.preventDefault();toggleChallengeDone(challengeDone.dataset.challengeDone,challengeDone.dataset.done==="true");return;}
-      const challengeDelete=e.target.closest("[data-challenge-delete]"); if(challengeDelete){e.preventDefault();deleteChallenge(challengeDelete.dataset.challengeDelete);return;}
-      const surpriseAction=e.target.closest("[data-surprise-action]"); if(surpriseAction){e.preventDefault();handleSurpriseAction(surpriseAction.dataset.surpriseAction);return;}
-      const noteDelete=e.target.closest("[data-note-delete]"); if(noteDelete){e.preventDefault();deleteSurpriseNote(noteDelete.dataset.noteDelete);return;}
-      const capsuleSelect=e.target.closest("[data-capsule-select]"); if(capsuleSelect){e.preventDefault();openCapsule(capsuleSelect.dataset.capsuleSelect);return;}
-      const pageButton=e.target.closest("[data-page]");
-      if(pageButton){e.preventDefault();showPage(pageButton.dataset.page);return;}
-      if(e.target.closest("#new-question")){
-        const target=$("#daily-question");
-        if(target)target.textContent=questions[Math.floor(Math.random()*questions.length)];
-      }
-    });
-    document.addEventListener("change",e=>{if(e.target.matches("[data-game-category]"))saveGameField(e.target.dataset.gameCategory,e.target.value);if(e.target.matches("[data-mark-category]"))saveGameMark(e.target.dataset.markCategory,e.target.checked);if(e.target.matches("#archive-filter")){archiveState.filter=e.target.value;renderArchiveCards();}});
-    document.addEventListener("input",e=>{if(e.target.matches("#archive-search")){archiveState.query=e.target.value;renderArchiveCards();}});
-    document.addEventListener("submit",e=>{if(e.target.matches("#challenge-form")){e.preventDefault();createChallenge(e);}if(e.target.matches("#surprise-note-form")){e.preventDefault();saveSurpriseNote(e);}if(e.target.matches("#profile-settings-form")){e.preventDefault();saveProfileSettings(e);}});
-    $("#my-task-form").addEventListener("submit",addTask);
-    if(!configured){showAuth();toast("Add your Supabase URL and anon key in config.js to connect the website.");return}
-    state.supabase=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
-    state.supabase.auth.getSession().then(({data})=>handleSession(data.session));
-    state.supabase.auth.onAuthStateChange((_event,session)=>handleSession(session));
-  }
-  function setAuthMode(mode){state.authMode=mode;$$("[data-auth-tab]").forEach(b=>b.classList.toggle("active",b.dataset.authTab===mode));$("#display-name-wrap").classList.toggle("hidden",mode!=="signup");$("#auth-password").autocomplete=mode==="signup"?"new-password":"current-password";$("#auth-submit").innerHTML=mode==="signup"?'Create account <span>→</span>':'Sign in <span>→</span>'}
-  function showAuth(){$("#auth-screen").classList.remove("hidden");$("#setup-screen").classList.add("hidden");$("#app-shell").classList.add("hidden")}
-  async function authSubmit(e){e.preventDefault();if(!state.supabase)return toast("Connect Supabase first.");const email=$("#auth-email").value.trim(),password=$("#auth-password").value;const btn=$("#auth-submit");btn.disabled=true;
-    try{if(state.authMode==="signup"){const name=$("#display-name").value.trim();const {error}=await state.supabase.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)throw error;toast("Account created. Check your email if confirmation is enabled, then sign in.");setAuthMode("signin")}
-    else{const {error}=await state.supabase.auth.signInWithPassword({email,password});if(error)throw error}}
-    catch(err){toast(err.message||"Something went wrong.")}finally{btn.disabled=false}}
-  async function handleSession(session){
-    if(!state.supabase)return;
-    const nextUserId=session?.user?.id||null;
-    if(state.sessionUserId!==nextUserId){
-      if(state.realtimeChannel){await state.supabase.removeChannel(state.realtimeChannel);state.realtimeChannel=null;}
-      if(gameState.channel){await state.supabase.removeChannel(gameState.channel);gameState.channel=null;}
-      if(conversationState.channel){await state.supabase.removeChannel(conversationState.channel);conversationState.channel=null;}
-      if(capsuleState.channel){await state.supabase.removeChannel(capsuleState.channel);capsuleState.channel=null;}
-      if(archiveState.channel){await state.supabase.removeChannel(archiveState.channel);archiveState.channel=null;}
-      if(challengeState.channel){await state.supabase.removeChannel(challengeState.channel);challengeState.channel=null;}
-      if(surpriseState.channel){await state.supabase.removeChannel(surpriseState.channel);surpriseState.channel=null;}
-      surpriseState.notes=[];
-      capsuleState.rows=[];capsuleState.selected=null;capsuleState.letter=null;
-      state.tasks=[];state.space=null;state.membership=null;state.profile=null;state.memberProfiles=[];
-      state.sessionUserId=nextUserId;
-    }
-    if(!session){state.user=null;showAuth();return;}
-    state.user=session.user;
-    try{await loadProfileAndSpace()}catch(err){console.error(err);toast(err.message||"Could not load your shared space.");}
-  }
-  async function loadProfileAndSpace(){const sb=state.supabase;let {data:profile,error}=await sb.from("profiles").select("*").eq("id",state.user.id).maybeSingle();if(error)throw error;
-    if(!profile){const name=state.user.user_metadata?.display_name||state.user.email.split("@")[0];const r=await sb.from("profiles").upsert({id:state.user.id,display_name:name}).select().single();if(r.error)throw r.error;profile=r.data}state.profile=profile;
-    const m=await sb.from("space_members").select("space_id,role,shared_spaces(id,name,invite_code)").eq("user_id",state.user.id).maybeSingle();if(m.error)throw m.error;
-    if(!m.data){$("#auth-screen").classList.add("hidden");$("#setup-screen").classList.remove("hidden");$("#app-shell").classList.add("hidden");return}
-    state.membership=m.data;state.space=m.data.shared_spaces;const memberResult=await sb.rpc("get_space_member_profiles",{target_space:state.space.id});if(memberResult.error)throw memberResult.error;state.memberProfiles=memberResult.data||[];const pair=$(".avatar-pair");if(pair)pair.innerHTML=`<span>${escapeHTML(displayName().slice(0,1).toUpperCase())}</span><span>${escapeHTML(partnerName().slice(0,1).toUpperCase())}</span>`;const brandSmall=$(".brand-lockup small");if(brandSmall)brandSmall.textContent=`${displayName()} & ${partnerName()}`;$("#auth-screen").classList.add("hidden");$("#setup-screen").classList.add("hidden");$("#app-shell").classList.remove("hidden");
-    $("#welcome-heading").textContent=`Good day, ${displayName()}.`;await loadTasks();subscribeRealtime();showPage("home")}
-  async function createSpace(e){
-    e.preventDefault();
-    const name=$("#space-name").value.trim()||"Our Little Corner";
-    const {data:spaceId,error}=await state.supabase.rpc("create_shared_space",{space_name:name});
-    if(error)return toast(error.message);
-    await loadProfileAndSpace();
-    const {data:space,error:readError}=await state.supabase.from("shared_spaces").select("invite_code").eq("id",spaceId).single();
-    if(readError)return toast("Your space was created, but its invitation code could not be loaded. Refresh and try again.");
-    toast(`Space created. Invitation code: ${space.invite_code}`);
-    setTimeout(()=>toast(`Share this invitation code with Jesufolakunmi: ${space.invite_code}`),700);
-  }
-  async function joinSpace(e){e.preventDefault();const code=$("#invite-code").value.trim().toUpperCase();const {error}=await state.supabase.rpc("join_space_with_code",{invite:code});if(error)return toast(error.message);await loadProfileAndSpace()}
-  async function signOut(){if(state.supabase)await state.supabase.auth.signOut();state.user=null;showAuth()}
-  async function loadTasks(){if(!state.space)return;const {data,error}=await state.supabase.from("daily_tasks").select("*").eq("space_id",state.space.id).eq("task_date",localDate()).order("created_at");if(error){toast(error.message);return}state.tasks=data||[];renderTasks()}
-  function renderTasks(){const mine=state.tasks.filter(t=>t.owner_id===state.user.id);const theirs=state.tasks.filter(t=>t.owner_id!==state.user.id&&t.visibility==="shared");renderTaskList("#my-task-list",mine,true);renderTaskList("#her-task-list",theirs,false);
-    const done=mine.filter(t=>t.is_done).length,tdone=theirs.filter(t=>t.is_done).length;$("#my-progress").textContent=`${done} / ${mine.length} done`;$("#her-progress").textContent=`${tdone} / ${theirs.length} done`;$("#my-task-summary").textContent=mine.length?`${Math.round(done/mine.length*100)}% of today's list complete`:"A fresh page today.";$("#her-task-summary").textContent=theirs.length?`${Math.round(tdone/theirs.length*100)}% of today's list complete`:"Cheering each other on.";
-    $("#encouragement").innerHTML=theirs.length&&tdone===theirs.length?'<span>✦</span><p>Everything on the shared list is done. Lovely work.</p>':theirs.length&&tdone===0?'<span>♡</span><p>A gentle nudge: there is still time for one small win today. You’ve got this.</p>':'<span>♡</span><p>Progress comes in small steps. Keep cheering each other on.</p>';
-    $("#stat-tasks").textContent=state.tasks.filter(t=>t.is_done).length}
-  function renderTaskList(selector,tasks,editable){const el=$(selector);if(!tasks.length){el.innerHTML='<div class="empty-state">No tasks here yet.</div>';return}el.innerHTML=tasks.map(t=>`<label class="task-row ${t.is_done?"done":""}"><input type="checkbox" data-task-id="${t.id}" ${t.is_done?"checked":""} ${editable?"":"disabled"}><span class="task-title">${escapeHTML(t.title)}</span></label>`).join("");if(editable)el.querySelectorAll("input").forEach(i=>i.addEventListener("change",()=>toggleTask(i.dataset.taskId,i.checked)))}
-  async function addTask(e){e.preventDefault();const input=$("#my-task-input"),title=input.value.trim();if(!title)return;const {error}=await state.supabase.from("daily_tasks").insert({space_id:state.space.id,owner_id:state.user.id,title,task_date:localDate(),visibility:"shared"});if(error)return toast(error.message);input.value="";await loadTasks()}
-  async function toggleTask(id,checked){const {error}=await state.supabase.from("daily_tasks").update({is_done:checked,completed_at:checked?new Date().toISOString():null}).eq("id",id).eq("owner_id",state.user.id);if(error)toast(error.message);await loadTasks()}
-  async function subscribeRealtime(){
-    if(state.realtimeChannel){await state.supabase.removeChannel(state.realtimeChannel);state.realtimeChannel=null;}
-    if(!state.space)return;
-    state.realtimeChannel=state.supabase.channel("space-"+state.space.id)
-      .on("postgres_changes",{event:"*",schema:"public",table:"daily_tasks",filter:`space_id=eq.${state.space.id}`},()=>loadTasks())
-      .subscribe();
-  }
-  function partnerName(){const p=state.memberProfiles.find(x=>x.user_id!==state.user?.id);return p?.display_name||"Your partner"}
-  function showPage(page){state.page=page;$$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));$("#sidebar").classList.remove("open");const labels={home:"HOME",playroom:"PLAYROOM",thinktank:"THINK TANK",conversation:"CONVERSATION ROOM",capsule:"TIME CAPSULE",archive:"OUR ARCHIVE",challenges:"CHALLENGE BOARD",surprises:"LITTLE SURPRISES",settings:"SETTINGS"};$("#page-label").textContent=labels[page]||"HOME";
-    if(page==="home"){$("#page-content").classList.remove("page-placeholder");$("#page-content").innerHTML=homeMarkup();$("#my-task-form").addEventListener("submit",addTask);renderTasks();return}
-    if(page==="playroom"){ $("#page-content").classList.remove("page-placeholder"); renderPlayroom(); return; }
-    if(page==="thinktank"){ $("#page-content").classList.remove("page-placeholder"); renderThinkTank(); return; }
-    if(page==="conversation"){ $("#page-content").classList.remove("page-placeholder"); renderConversationRoom(); return; }
-    if(page==="capsule"){ $("#page-content").classList.remove("page-placeholder"); renderTimeCapsule(); return; }
-    if(page==="archive"){ $("#page-content").classList.remove("page-placeholder"); renderArchive(); return; }
-    if(page==="challenges"){ $("#page-content").classList.remove("page-placeholder"); renderChallengeBoard(); return; }
-    if(page==="surprises"){ $("#page-content").classList.remove("page-placeholder"); renderSurprises(); return; }
-    if(page==="settings"){ $("#page-content").classList.remove("page-placeholder"); renderSettings(); return; }
-    const info=pageInfo[page];$("#page-content").classList.add("page-placeholder");$("#page-content").innerHTML=`<span class="eyebrow">OUR LITTLE CORNER</span><h1>${info[0]}</h1><p class="muted">${info[1]}</p><div class="placeholder-grid"><div class="placeholder-tile"><strong>${info[0]}</strong><p>${info[2]}</p></div><div class="placeholder-tile"><strong>Coming into focus</strong><p>This section is included in the project roadmap. Its interactive features will be connected in the next development modules.</p></div></div>`}
-  const gameCategories=["Name","Animal","Place","Thing","Food"];
-  const gameLetters="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-  const capsuleState={rows:[],selected:null,letter:null,channel:null};
-  const archiveState={rows:[],filter:"all",query:"",channel:null};
-  const challengeState={items:[],progress:[],channel:null};
-  const surpriseState={notes:[],channel:null,fortune:null,mystery:null};
-  const gameState={round:null,answers:{},opponentAnswers:{},marks:{},members:[],history:[],myCategoryScores:{},opponentCategoryScores:{},lastData:{},saveChain:Promise.resolve(),saveError:null};
-  async function renderPlayroom(){
-    const root=$("#page-content");
-    root.innerHTML=`<div class="game-page"><div class="game-intro"><span class="eyebrow">THE PLAYROOM · TWO-PLAYER WORD GAME</span><h1>Name, Animal, Place, Thing & Food</h1><p class="muted">Choose a letter, think quickly, then mark each other's answers. The app never decides whether an answer is correct.</p></div><div id="game-stage" class="game-stage"><div class="game-loading">Loading your game…</div></div></div>`;
-    try{const {data,error}=await state.supabase.rpc("playroom_get_state",{p_space_id:state.space.id});if(error)throw error;gameState.round=data?.round||null;gameState.answers=data?.my_answers||{};gameState.opponentAnswers=data?.opponent_answers||{};gameState.marks=data?.my_marks||{};gameState.members=data?.members||[];gameState.history=data?.history||[];gameState.myCategoryScores=data?.my_category_scores||{};gameState.opponentCategoryScores=data?.opponent_category_scores||{};gameState.lastData=data||{};renderGameStage(data||{});subscribeGameRealtime();}
-    catch(err){$("#game-stage").innerHTML=`<div class="game-panel"><h3>Playroom setup needed</h3><p>${escapeHTML(err.message||"Could not load the game.")}</p><p class="muted">Apply the Stage 2 Playroom migration in Supabase before playing.</p></div>`;}
-  }
-  function renderGameStage(data={}){
-    const el=$("#game-stage");if(!el)return;const r=gameState.round;
-    const opponent=gameState.members.find(m=>m.id!==state.user.id);const myName=escapeHTML(displayName()),theirName=escapeHTML(opponent?.name||partnerName());
-    const scores=data.scores||{mine:0,theirs:0};const history=gameState.history||[];
-    let body='';
-    if(!r){body=`<div class="game-panel"><span class="eyebrow">READY WHEN YOU ARE</span><h2>Start a new round</h2><p>One of you chooses the letter. The caller alternates automatically each round.</p><div class="letter-picker" id="letter-picker">${gameLetters.map(l=>`<button class="letter-button" type="button" data-letter="${l}">${l}</button>`).join("")}</div><p class="muted" id="selected-letter-label">Choose a letter to begin.</p><button class="btn btn-primary" data-game-action="start" disabled id="start-round-button">Start round</button></div>`;}
-    else if(r.status==="active"){
-      body=`<div class="game-panel"><div class="game-topline"><span class="status-pill">ROUND ${r.round_number} · IN PROGRESS</span><span class="letter-display">${escapeHTML(r.letter)}</span></div><h2>Think of five answers beginning with ${escapeHTML(r.letter)}</h2><p class="muted">Your answers stay private until the caller stops the round. Each answer saves when you move to another field.</p><div class="answer-grid">${gameCategories.map(c=>`<label class="answer-field"><span>${c}</span><input maxlength="100" autocomplete="off" data-game-category="${c.toLowerCase()}" value="${escapeHTML(gameState.answers[c.toLowerCase()]||"")}" placeholder="Your ${c.toLowerCase()}…"></label>`).join("")}</div><div class="game-actions"><span class="muted">${r.caller_id===state.user.id?"You are the caller.":`${theirName} is the caller.`}</span>${r.caller_id===state.user.id?'<button class="btn btn-primary" data-game-action="lock">STOP · Lock answers</button>':'<span class="waiting-note">Waiting for the caller to stop…</span>'}</div></div>`;
-    }else if(r.status==="marking"){
-      body=`<div class="game-panel"><div class="game-topline"><span class="status-pill">ROUND ${r.round_number} · MARKING</span><span class="letter-display">${escapeHTML(r.letter)}</span></div><h2>Mark ${theirName}'s answers</h2><p class="muted">Mark only your partner's answers. Leave a box unchecked if you think it is incorrect or blank. You can discuss disagreements before submitting.</p><div class="mark-grid">${gameCategories.map(c=>{const k=c.toLowerCase(),v=gameState.opponentAnswers[k]||"";return `<label class="mark-row"><span class="mark-category">${c}</span><span class="mark-answer">${v?escapeHTML(v):'<em>No answer</em>'}</span><span class="mark-check"><input type="checkbox" data-mark-category="${k}" ${gameState.marks[k]===true?"checked":""} ${r.my_mark_submitted?"disabled":""}> Correct</span></label>`}).join("")}</div><div class="game-actions"><span class="muted">${r.my_mark_submitted?"Your marking is submitted. Waiting for your partner.":"Mark carefully; your partner will mark yours too."}</span>${r.my_mark_submitted?'<span class="waiting-note">Submitted ✓</span>':'<button class="btn btn-primary" data-game-action="submit-marks">Submit marks</button>'}</div></div>`;
-    }else if(r.status==="complete"){
-      body=`<div class="game-panel"><span class="eyebrow">ROUND COMPLETE</span><h2>That was a good round.</h2><p>Your score: <strong>${r.my_score||0}</strong> points · ${theirName}: <strong>${r.opponent_score||0}</strong> points</p><div class="reveal-grid">${gameCategories.map(c=>{const k=c.toLowerCase();return `<div class="reveal-row"><strong>${c}</strong><span>${escapeHTML(gameState.answers[k]||"")||"—"} <small>(${gameState.myCategoryScores[k]||0} pts)</small></span><span>${escapeHTML(gameState.opponentAnswers[k]||"")||"—"} <small>(${gameState.opponentCategoryScores[k]||0} pts)</small></span></div>`}).join("")}</div><button class="btn btn-primary" data-game-action="new">Play another round</button></div>`;
-    }
-    el.innerHTML=`<div class="score-strip"><div><small>${myName}</small><strong>${scores.mine||0}</strong><span>Total points</span></div><div class="score-divider">✳</div><div><small>${theirName}</small><strong>${scores.theirs||0}</strong><span>Total points</span></div></div>${body}<div class="game-history"><h3>Recent rounds</h3>${history.length?history.map(h=>`<div class="history-row"><span>Round ${h.round_number} · ${escapeHTML(h.letter)}</span><strong>${h.my_score||0} — ${h.opponent_score||0}</strong><small>${escapeHTML(h.status)}</small></div>`).join(""):'<p class="muted">Your completed rounds will appear here.</p>'}</div>`;
-    let chosen=null;el.querySelectorAll("[data-letter]").forEach(b=>b.addEventListener("click",()=>{chosen=b.dataset.letter;el.querySelectorAll("[data-letter]").forEach(x=>x.classList.toggle("selected",x===b));$("#selected-letter-label").textContent=`Letter ${chosen} selected.`;$("#start-round-button").disabled=false;}));
-    const start=el.querySelector('[data-game-action="start"]');if(start)start.dataset.selectedLetter="";
-    if(start)start.addEventListener("click",()=>{if(chosen)start.dataset.selectedLetter=chosen;});
-  }
-  async function handleGameAction(action){
-    try{
-      if(action==="start") {const letter=$("#letter-picker .selected")?.dataset.letter;if(!letter)return toast("Choose a letter first.");const {error}=await state.supabase.rpc("playroom_start_round",{p_space_id:state.space.id,p_letter:letter});if(error)throw error;toast(`Round started with ${letter}.`);await renderPlayroom();}
-      if(action==="lock"){await gameState.saveChain;if(gameState.saveError)throw new Error("One or more answers did not save. Edit that field and try again.");const {error}=await state.supabase.rpc("playroom_lock_round",{p_round_id:gameState.round.id});if(error)throw error;toast("Answers locked. Time to mark!");await renderPlayroom();}
-      if(action==="submit-marks"){const {error}=await state.supabase.rpc("playroom_submit_marks",{p_round_id:gameState.round.id,p_marks:gameState.marks});if(error)throw error;toast("Your marks have been submitted.");await renderPlayroom();}
-      if(action==="new"){gameState.round=null;gameState.answers={};gameState.opponentAnswers={};gameState.marks={};renderGameStage(gameState.lastData);}
-    }catch(err){toast(err.message||"That action could not be completed.");}
-  }
-  async function saveGameField(category,value){if(!gameState.round||gameState.round.status!=="active")return;gameState.answers[category]=value;const snapshot={...gameState.answers};gameState.saveChain=gameState.saveChain.then(async()=>{const {error}=await state.supabase.rpc("playroom_save_answers",{p_round_id:gameState.round.id,p_answers:snapshot});if(error)throw error;gameState.saveError=null;}).catch(err=>{gameState.saveError=err;toast(err.message||"Answer could not be saved.");});await gameState.saveChain;}
-  function saveGameMark(category,checked){gameState.marks[category]=checked;}
-  async function subscribeGameRealtime(){if(gameState.channel){await state.supabase.removeChannel(gameState.channel);gameState.channel=null;}
-      if(!state.space)return;gameState.channel=state.supabase.channel("playroom-"+state.space.id).on("postgres_changes",{event:"*",schema:"public",table:"game_rounds",filter:`space_id=eq.${state.space.id}`},()=>{if(state.page==="playroom")renderPlayroom()}).subscribe();}
-
-  // Think Tank — curated reasoning challenges with shared completion tracking.
-  const thinkChallenges = [
-    {id:"switches",type:"Logic",level:"Warm-up",title:"The Three Switches",story:"Three switches are outside a closed room. One controls a bulb inside. You may operate the switches as you wish, but you may enter the room only once. How can you identify the correct switch?",hint:"The bulb can tell you more than whether it is glowing.",answer:["turn on switch 1 for a few minutes, turn it off, turn on switch 2, then enter. if the bulb is on it is switch 2; if off but warm it is switch 1; if off and cold it is switch 3","switch 1 on then off, switch 2 on, enter; lit means 2, warm means 1, cold means 3"],explanation:"Turn on the first switch for several minutes, then turn it off. Turn on the second switch and enter. A glowing bulb belongs to switch two; a dark but warm bulb belongs to switch one; a dark, cold bulb belongs to switch three."},
-    {id:"sequence",type:"Pattern",level:"Warm-up",title:"A Number Sequence",story:"What number comes next, and what rule explains it? 2, 6, 12, 20, 30, ?",hint:"Look at the difference between consecutive terms, or express each term as a product.",answer:["42"],explanation:"The terms are n × (n + 1): 1×2, 2×3, 3×4, 4×5, 5×6. The next is 6×7 = 42. The differences are 4, 6, 8, 10, then 12."},
-    {id:"two-doors",type:"Deduction",level:"Intermediate",title:"Two Doors, Two Guards",story:"One door leads to safety and the other to a trap. One guard always tells the truth; the other always lies. You do not know which is which. You may ask one guard one yes-or-no question. What do you ask to identify the safe door?",hint:"Ask what the other guard would say, then do the opposite.",answer:["which door would the other guard say leads to safety? then choose the opposite door","ask either guard which door the other guard would say is safe and take the other door"],explanation:"Ask either guard: ‘Which door would the other guard say leads to safety?’ Both guards will indicate the unsafe door, so choose the opposite one."},
-    {id:"crossing",type:"Planning",level:"Intermediate",title:"The River Crossing",story:"A farmer must take a fox, a chicken and a sack of grain across a river. The boat carries the farmer and only one item. Left alone, the fox eats the chicken; the chicken eats the grain. How can all three cross safely?",hint:"The chicken is the item that must sometimes travel back.",answer:["take chicken across, return alone, take fox across, bring chicken back, take grain across, return alone, take chicken across","chicken over, back alone, fox over, chicken back, grain over, back alone, chicken over"],explanation:"Take the chicken across and return alone. Take the fox across and bring the chicken back. Take the grain across and return alone. Finally take the chicken across."},
-    {id:"med-dose",type:"Medical reasoning",level:"Intermediate",title:"The Ward Round Clue",story:"A patient has fever, a productive cough and pleuritic chest pain. The temperature is 39°C, respiratory rate 28/min and oxygen saturation 91% on room air. What immediate bedside measurement would best help assess the severity of the respiratory compromise?",hint:"Think about oxygenation rather than identifying the organism.",answer:["oxygen saturation","spo2","pulse oximetry","arterial blood gas","abg"],explanation:"Pulse oximetry gives an immediate estimate of oxygen saturation and helps assess hypoxaemia. In a clinically unwell patient, an arterial blood gas may be needed to quantify oxygenation and ventilation. This is an educational reasoning prompt, not a substitute for clinical assessment."},
-    {id:"weighing",type:"Lateral thinking",level:"Challenge",title:"The Counterfeit Coin",story:"You have eight identical-looking coins. One is counterfeit and is lighter than the others. Using a balance scale, what is the fewest number of weighings needed to guarantee finding the lighter coin?",hint:"Divide the coins into three groups as evenly as possible.",answer:["2","two","two weighings"],explanation:"Weigh three coins against three. If they balance, the lighter coin is among the remaining two; weigh those against each other. If they do not balance, take the lighter group of three and weigh one coin against another: if they balance, the third is counterfeit; otherwise the lighter one is counterfeit. Two weighings suffice."}
-  ];
-  const thinkState={progress:[],selected:null,attempts:{},revealedHint:false,showSolution:false};
-  async function renderThinkTank(){
-    const root=$("#page-content");root.innerHTML=`<div class="think-page"><header class="think-hero"><span class="eyebrow">THE THINK TANK · THINK TOGETHER</span><h1>Two minds. One mystery.</h1><p>Reason carefully, compare approaches and enjoy the satisfaction of working something out together. Answers are checked against accepted solutions; explain your reasoning to each other.</p></header><div class="think-stats" id="think-stats"><div><strong>—</strong><span>Challenges solved together</span></div><div><strong>${thinkChallenges.length}</strong><span>Challenges available</span></div><div><strong>3</strong><span>Difficulty levels</span></div></div><div class="think-layout"><aside class="think-list" id="think-list"></aside><section class="think-workspace" id="think-workspace"><div class="think-empty"><span>✧</span><h2>Choose a challenge</h2><p>Pick a puzzle on the left to begin.</p></div></section></div><p class="think-footnote">Some challenges have more than one valid explanation. The answer checker accepts common concise answers; use the discussion to compare full reasoning.</p></div>`;
-    try{const {data,error}=await state.supabase.from("think_tank_progress").select("user_id,challenge_id,solved_at").eq("space_id",state.space.id);if(error)throw error;thinkState.progress=data||[];}catch(err){thinkState.progress=[];toast("Think Tank progress could not be synced yet. Apply the Stage 3 migration.");}
-    renderThinkList();renderThinkStats();
-  }
-  function renderThinkStats(){const solved=new Set(thinkState.progress.map(x=>x.challenge_id));const el=$("#think-stats");if(el)el.innerHTML=`<div><strong>${solved.size}</strong><span>Challenges solved</span></div><div><strong>${thinkChallenges.length}</strong><span>Challenges available</span></div><div><strong>3</strong><span>Difficulty levels</span></div>`;}
-  function renderThinkList(){const el=$("#think-list");if(!el)return;el.innerHTML=`<div class="think-list-head"><h2>Challenge library</h2><span>${thinkChallenges.length} puzzles</span></div>`+thinkChallenges.map(c=>{const solved=thinkState.progress.some(x=>x.challenge_id===c.id);return `<button class="think-challenge ${thinkState.selected===c.id?"active":""}" data-think-id="${c.id}"><span class="think-challenge-top"><small>${escapeHTML(c.type)}</small>${solved?'<b class="think-solved">Solved ✓</b>':''}</span><strong>${escapeHTML(c.title)}</strong><span class="think-level">${escapeHTML(c.level)}</span></button>`}).join("");el.querySelectorAll("[data-think-id]").forEach(b=>b.addEventListener("click",()=>openThinkChallenge(b.dataset.thinkId)));}
-  function openThinkChallenge(id){thinkState.selected=id;thinkState.revealedHint=false;thinkState.showSolution=false;renderThinkList();const c=thinkChallenges.find(x=>x.id===id);const el=$("#think-workspace");const solved=thinkState.progress.some(x=>x.challenge_id===id);el.innerHTML=`<div class="think-puzzle"><div class="think-puzzle-meta"><span class="eyebrow">${escapeHTML(c.type)}</span><span class="think-level">${escapeHTML(c.level)}</span></div><h2>${escapeHTML(c.title)}</h2><p class="think-story">${escapeHTML(c.story)}</p><label class="think-answer-label" for="think-answer">Your proposed answer</label><textarea id="think-answer" rows="3" placeholder="Write your answer or reasoning here…"></textarea><div class="think-actions"><button class="btn btn-primary" id="think-check">Check answer</button><button class="btn btn-secondary" id="think-hint">Reveal hint</button><button class="btn btn-secondary" id="think-solution">Show explanation</button></div><div id="think-feedback" aria-live="polite"></div><div class="think-team-status"><strong>${solved?"Completed in this shared space":"Not yet marked solved"}</strong><span>${thinkState.progress.filter(x=>x.challenge_id===id).length} participant completion record(s)</span></div></div>`;
-    $("#think-check").addEventListener("click",()=>checkThinkAnswer(c));$("#think-hint").addEventListener("click",()=>{$("#think-feedback").innerHTML=`<div class="think-hint"><strong>A nudge</strong><p>${escapeHTML(c.hint)}</p></div>`});$("#think-solution").addEventListener("click",()=>{$("#think-feedback").innerHTML=`<div class="think-explanation"><strong>One sound solution</strong><p>${escapeHTML(c.explanation)}</p></div>`});
-  }
-  function normaliseAnswer(v){return String(v||"").toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();}
-  async function checkThinkAnswer(c){const answer=$("#think-answer").value.trim();if(!answer)return toast("Write your reasoning first.");const n=normaliseAnswer(answer);const accepted=c.answer.some(a=>{const target=normaliseAnswer(a);return n===target||((c.id==="sequence"||c.id==="weighing"||c.id==="med-dose")&&n.includes(target))||(c.id!=="sequence"&&c.id!=="weighing"&&n.length>28&&target.split(" ").filter(w=>w.length>3).every(w=>n.includes(w)));});const feedback=$("#think-feedback");if(!accepted){feedback.innerHTML=`<div class="think-retry"><strong>Not quite yet.</strong><p>Try another approach. You can reveal a hint, discuss it together, then submit again.</p></div>`;return;}feedback.innerHTML=`<div class="think-success"><strong>Good reasoning! ✦</strong><p>${escapeHTML(c.explanation)}</p></div>`;const exists=thinkState.progress.some(x=>x.user_id===state.user.id&&x.challenge_id===c.id);if(!exists){const {data,error}=await state.supabase.from("think_tank_progress").insert({space_id:state.space.id,user_id:state.user.id,challenge_id:c.id}).select("user_id,challenge_id,solved_at").single();if(error){toast("Solved, but progress could not sync: "+error.message);}else thinkState.progress.push(data);renderThinkStats();renderThinkList();}}
-
-
-  // Conversation Room — shared prompt activities and a ten-day question journey.
-  const conversationDecks={
-    knowing:[
-      "What is a small thing people often misunderstand about you?","When do you feel most like yourself?","What is something you used to believe that experience changed?","What kind of kindness do you remember for a long time?","What does a peaceful life look like to you?","Which ordinary memory would you happily relive?","What is something you are quietly working towards?","What makes you feel genuinely appreciated?","What is a question you wish people asked you more often?","What would you like your future self to thank you for?"
-    ],
-    rather:[
-      "Would you rather revisit one perfect day or get a preview of one day in your future?","Would you rather be able to learn any skill instantly or speak every language?","Would you rather spend a week by the sea or in a quiet mountain cabin?","Would you rather receive a thoughtful handwritten letter or a carefully planned surprise?","Would you rather have unlimited books or unlimited travel?","Would you rather always know when someone needs encouragement or always know the right words to say?"
-    ],
-    truths:[
-      "Share two true things and one believable lie about your childhood. Can the other person spot the lie?","Share two true things and one lie about a skill, talent or unusual experience.","Share two true things and one lie about your favourite things.","Share two true things and one lie about a moment that changed your perspective."
-    ],
-    guess:[
-      "What do you think is my most-used phrase?","Which small luxury do you think I would choose first?","What kind of day do you think recharges me most?","Which subject could I talk about for an hour without preparation?","What do you think I value more: a thoughtful plan or a spontaneous adventure?","If I had an entirely free afternoon, what do you think I would do?"
-    ]
-  };
-  const conversationState={kind:"knowing",prompt:null,rows:[],channel:null};
-  function todayKey(){return new Date().toISOString().slice(0,10)}
-  function chooseConversationPrompt(kind){const deck=conversationDecks[kind];if(kind==="knowing"){const day=Math.floor(Date.now()/86400000);return {id:`knowing-${todayKey()}`,text:deck[day%deck.length],day:(day%10)+1};}const i=Math.floor(Math.random()*deck.length);return {id:`${kind}-${i}-${Date.now()}`,text:deck[i]};}
-  async function renderConversationRoom(){
-    const root=$("#page-content");conversationState.prompt=chooseConversationPrompt(conversationState.kind);
-    root.innerHTML=`<div class="conversation-page"><header class="conversation-hero"><span class="eyebrow">THE CONVERSATION ROOM · A LITTLE CLOSER</span><h1>There is always more to know.</h1><p>Good questions, honest answers and the occasional ridiculous debate. Take turns, answer at your own pace, and discover something new.</p></header><nav class="conversation-tabs" aria-label="Conversation activities"><button data-convo-kind="knowing" class="active">The Art of Knowing</button><button data-convo-kind="rather">Would You Rather</button><button data-convo-kind="truths">Two Truths & a Lie</button><button data-convo-kind="guess">Guess My Answer</button></nav><section id="conversation-activity" class="conversation-activity"></section><section class="conversation-history"><div class="conversation-history-head"><div><span class="eyebrow">YOUR SHARED MOMENTS</span><h2>What you've shared</h2></div><span id="conversation-count">Loading…</span></div><div id="conversation-responses" class="conversation-responses"><p class="muted">Loading your responses…</p></div></section></div>`;
-    root.querySelectorAll("[data-convo-kind]").forEach(b=>b.addEventListener("click",()=>{conversationState.kind=b.dataset.convoKind;conversationState.prompt=chooseConversationPrompt(conversationState.kind);root.querySelectorAll("[data-convo-kind]").forEach(x=>x.classList.toggle("active",x===b));renderConversationActivity();loadConversationResponses();}));
-    renderConversationActivity();await loadConversationResponses();subscribeConversationRealtime();
-  }
-  function renderConversationActivity(){const kind=conversationState.kind,p=conversationState.prompt,labels={knowing:"A question for today",rather:"Choose your side",truths:"Can you spot the lie?",guess:"How well do you know me?"};const intro={knowing:`The Art of Knowing · Day ${p.day} of 10`,rather:"No wrong answers. Defend your choice.",truths:"Write three statements: two true, one false. Your partner gets to guess.",guess:"Predict your partner's answer, then compare when they respond."};const el=$("#conversation-activity");el.innerHTML=`<div class="conversation-prompt-top"><span class="eyebrow">${escapeHTML(intro[kind])}</span>${kind!=="knowing"?'<button id="next-conversation-prompt" class="text-link">Another prompt ↻</button>':'<span class="prompt-day">10-DAY JOURNEY</span>'}</div><h2>${escapeHTML(labels[kind])}</h2><blockquote class="conversation-question">${escapeHTML(p.text)}</blockquote><form id="conversation-form" class="conversation-form"><label for="conversation-answer">Your response</label><textarea id="conversation-answer" maxlength="3000" rows="4" placeholder="Take your time…" required></textarea><div class="conversation-form-foot"><span>Only the two members of this space can read responses.</span><button class="btn btn-primary" type="submit">Save my response <span>→</span></button></div></form><div id="conversation-feedback" aria-live="polite"></div>`;
-    const next=$("#next-conversation-prompt");if(next)next.addEventListener("click",()=>{conversationState.prompt=chooseConversationPrompt(kind);renderConversationActivity();});$("#conversation-form").addEventListener("submit",saveConversationResponse);
-  }
-  async function saveConversationResponse(e){e.preventDefault();const response=$("#conversation-answer").value.trim();if(!response)return;const p=conversationState.prompt,kind=conversationState.kind;const btn=e.submitter;btn.disabled=true;try{const {error}=await state.supabase.from("conversation_responses").upsert({space_id:state.space.id,user_id:state.user.id,activity_type:kind,activity_key:p.id,prompt:p.text,response},{onConflict:"space_id,user_id,activity_key"});if(error)throw error;$("#conversation-feedback").innerHTML='<p class="conversation-saved">Your response is safely in your shared corner. ♡</p>';await loadConversationResponses();}catch(err){toast(err.message||"Your response could not be saved.");}finally{btn.disabled=false;}}
-  async function loadConversationResponses(){const el=$("#conversation-responses");if(!el)return;try{const {data,error}=await state.supabase.from("conversation_responses").select("id,user_id,activity_type,activity_key,prompt,response,created_at").eq("space_id",state.space.id).order("created_at",{ascending:false}).limit(40);if(error)throw error;conversationState.rows=data||[];const names={};try{const {data:members}=await state.supabase.rpc("get_space_member_profiles",{target_space:state.space.id});(members||[]).forEach(m=>names[m.user_id]=m.display_name);}catch{};$("#conversation-count").textContent=`${conversationState.rows.length} responses`;if(!conversationState.rows.length){el.innerHTML='<div class="conversation-empty">Your first shared answer is waiting to be written.</div>';return;}el.innerHTML=conversationState.rows.map(r=>`<article class="conversation-response"><div class="conversation-response-meta"><strong>${escapeHTML(names[r.user_id]|| (r.user_id===state.user.id?displayName():"Your person"))}</strong><span>${new Date(r.created_at).toLocaleDateString(undefined,{month:"short",day:"numeric"})} · ${escapeHTML(r.activity_type.replace("knowing","Art of Knowing").replace("rather","Would You Rather").replace("truths","Two Truths & a Lie").replace("guess","Guess My Answer"))}</span></div><p class="conversation-response-question">${escapeHTML(r.prompt)}</p><p class="conversation-response-body">${escapeHTML(r.response)}</p></article>`).join("");}catch(err){el.innerHTML='<p class="muted">Apply the Stage 4 migration to enable shared responses.</p>';}}
-  function subscribeConversationRealtime(){if(conversationState.channel){state.supabase.removeChannel(conversationState.channel);conversationState.channel=null;}conversationState.channel=state.supabase.channel("conversation-"+state.space.id).on("postgres_changes",{event:"*",schema:"public",table:"conversation_responses",filter:`space_id=eq.${state.space.id}`},()=>{if(state.page==="conversation")loadConversationResponses()}).subscribe();}
-
-  async function renderTimeCapsule(){
-    const root=$("#page-content");
-    root.innerHTML=`<div class="capsule-page"><header class="capsule-hero"><span class="eyebrow">A LETTER TO A FUTURE DAY</span><h1>Keep a little time.</h1><p>Write something you want your future selves to remember. Your letter stays private to you until the opening date; then both letters can be read in this shared space.</p></header><section class="capsule-create"><div><span class="eyebrow">BEGIN A NEW CAPSULE</span><h2>Choose a day worth returning to.</h2></div><form id="capsule-create-form" class="capsule-create-form"><label>Capsule title<input id="capsule-title" maxlength="120" value="A letter to the future" required></label><label>Opening date and time<input id="capsule-reveal" type="datetime-local" required></label><button class="btn btn-primary" type="submit">Create capsule <span>→</span></button></form></section><div class="capsule-layout"><section class="capsule-list-panel"><div class="capsule-panel-head"><div><span class="eyebrow">YOUR COLLECTION</span><h2>Time capsules</h2></div><span id="capsule-count">Loading…</span></div><div id="capsule-list" class="capsule-list"><p class="muted">Loading your capsules…</p></div></section><section id="capsule-workspace" class="capsule-workspace"><div class="capsule-empty"><span>✉</span><h2>A future page, waiting.</h2><p>Create a capsule or choose one from your collection.</p></div></section></div></div>`;
-    const dateInput=$("#capsule-reveal");const min=new Date(Date.now()+10*60*1000);dateInput.min=new Date(min.getTime()-min.getTimezoneOffset()*60000).toISOString().slice(0,16);
-    $("#capsule-create-form").addEventListener("submit",createTimeCapsule);await loadTimeCapsules();subscribeCapsuleRealtime();
-  }
-  async function loadTimeCapsules(){
-    const {data,error}=await state.supabase.rpc("capsule_get_status",{p_space_id:state.space.id});
-    if(error){$("#capsule-list").innerHTML='<p class="muted">Apply the Stage 5 migration to activate private time capsules.</p>';$("#capsule-count").textContent="Not connected";return;}
-    capsuleState.rows=data||[];$("#capsule-count").textContent=`${capsuleState.rows.length} capsules`;
-    if(!capsuleState.rows.length){$("#capsule-list").innerHTML='<div class="capsule-list-empty">Your first capsule is waiting to be created.</div>';return;}
-    $("#capsule-list").innerHTML=capsuleState.rows.map(c=>{const opened=new Date(c.reveal_at)<=new Date();return `<button class="capsule-list-item ${capsuleState.selected===c.capsule_id?'active':''}" data-capsule-select="${c.capsule_id}"><span class="capsule-list-icon">${opened?'✧':'✉'}</span><span class="capsule-list-copy"><strong>${escapeHTML(c.title)}</strong><small>${opened?'Ready to open':`Opens ${new Date(c.reveal_at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}`}</small><small class="capsule-status-line">You: ${capsuleStateLabel(c.my_letter_state)} · Other letter: ${capsuleStateLabel(c.partner_letter_state)}</small></span><span class="capsule-list-arrow">→</span></button>`}).join("");
-    if(capsuleState.selected&&capsuleState.rows.some(x=>x.capsule_id===capsuleState.selected))await openCapsule(capsuleState.selected);else if(capsuleState.rows[0])await openCapsule(capsuleState.rows[0].capsule_id);
-  }
-  function capsuleStateLabel(v){return v==='sealed'?'sealed':v==='draft'?'draft saved':'not written';}
-  async function createTimeCapsule(e){e.preventDefault();const title=$("#capsule-title").value.trim(),raw=$("#capsule-reveal").value;if(!raw)return;const reveal=new Date(raw);if(reveal<=new Date(Date.now()+5*60*1000))return toast("Choose an opening time at least five minutes from now.");const btn=e.submitter;btn.disabled=true;try{const {data,error}=await state.supabase.from("capsules").insert({space_id:state.space.id,title,reveal_at:reveal.toISOString(),created_by:state.user.id,status:"draft"}).select("id").single();if(error)throw error;toast("Your capsule has been created.");capsuleState.selected=data.id;await loadTimeCapsules();}catch(err){toast(err.message||"Could not create the capsule.");}finally{btn.disabled=false;}}
-  async function openCapsule(id){capsuleState.selected=id;const c=capsuleState.rows.find(x=>x.capsule_id===id);if(!c)return;const opened=new Date(c.reveal_at)<=new Date();const {data,error}=await state.supabase.from("capsule_letters").select("id,author_id,recipient_name,body,is_sealed,delivery_status,created_at,updated_at").eq("capsule_id",id).order("created_at");if(error){toast(error.message);return;}capsuleState.letter=(data||[]).find(x=>x.author_id===state.user.id)||null;const partner=(data||[]).find(x=>x.author_id!==state.user.id)||null;renderCapsuleWorkspace(c,opened,capsuleState.letter,partner);$("#capsule-list")?.querySelectorAll(".capsule-list-item").forEach(b=>b.classList.toggle("active",b.dataset.capsuleSelect===id));}
-  function renderCapsuleWorkspace(c,opened,mine,partner){
-    const root=$("#capsule-workspace"),reveal=new Date(c.reveal_at),countdown=opened?"The opening date has arrived.":formatCountdown(reveal-Date.now());
-    root.innerHTML=`<div class="capsule-selected"><div class="capsule-selected-top"><span class="eyebrow">${opened?'THE CAPSULE IS OPEN':'SEALED FOR A FUTURE DAY'}</span><span class="capsule-date-chip">${opened?'✧ OPEN': '✉ PRIVATE'}</span></div><h2>${escapeHTML(c.title)}</h2><p class="capsule-reveal-date">${opened?'Opened': 'Opens'} ${reveal.toLocaleString(undefined,{dateStyle:'full',timeStyle:'short'})}</p><div class="capsule-countdown">${escapeHTML(countdown)}</div><div class="capsule-progress"><div><span>Your letter</span><strong>${mine?.is_sealed?'Sealed':mine?'Draft saved':'Not written'}</strong></div><div><span>Other letter</span><strong>${partner?.is_sealed?'Sealed':partner?'Draft saved':'Not written'}</strong></div></div></div><section class="capsule-letter-panel"><div class="capsule-letter-head"><div><span class="eyebrow">${opened?'LETTERS FROM THE CAPSULE':'YOUR PRIVATE LETTER'}</span><h3>${opened?'The words you left for each other':'Write your letter'}</h3></div></div>${mine?`<article class="capsule-own-letter"><div class="capsule-letter-label">YOUR LETTER · ${mine.is_sealed?'SEALED':'DRAFT'}</div><p class="capsule-letter-body">${escapeHTML(mine.body)}</p><small>Last saved ${new Date(mine.updated_at||mine.created_at).toLocaleString()}</small></article>`:''}${!opened&&!mine?.is_sealed?`<form id="capsule-letter-form" class="capsule-letter-form"><label>Who is this letter for?<input id="capsule-recipient" maxlength="100" value="${escapeHTML(mine?.recipient_name||'') }" placeholder="Their name" required></label><label>Your letter<textarea id="capsule-body" maxlength="12000" rows="9" placeholder="Write to the person who will read this in the future…" required>${escapeHTML(mine?.body||'')}</textarea></label><div class="capsule-form-actions"><span>Your draft is private. You can return and reread or edit it until you seal it.</span><button class="btn btn-secondary" type="submit">Save draft</button><button class="btn btn-primary" type="button" data-capsule-action="seal" data-id="${c.capsule_id}">Seal my letter</button></div></form>`:!opened&&mine?.is_sealed?'<p class="capsule-sealed-note">Your letter is sealed. You can return to this page and reread it any time before the opening date. It cannot be edited after sealing.</p>':''}${opened?`<div class="capsule-revealed-letters">${partner?`<article class="capsule-partner-letter"><div class="capsule-letter-label">A LETTER FOR YOU · ${escapeHTML(partner.recipient_name||'')}</div><p class="capsule-letter-body">${escapeHTML(partner.body)}</p></article>`:'<div class="capsule-waiting">The other letter has not been added yet. You can return to read it if it is submitted later.</div>'}</div>`:''}</section>`;
-    const form=$("#capsule-letter-form");if(form)form.addEventListener("submit",saveCapsuleDraft);
-  }
-  function formatCountdown(ms){if(ms<=0)return"The opening date has arrived.";const d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000),m=Math.floor(ms%3600000/60000);return `${d} days · ${h} hours · ${m} minutes to go`;}
-  async function saveCapsuleDraft(e){e.preventDefault();const id=capsuleState.selected,recipient=$("#capsule-recipient").value.trim(),body=$("#capsule-body").value.trim();const btn=e.submitter;btn.disabled=true;try{const {error}=await state.supabase.rpc("capsule_save_my_letter",{p_capsule_id:id,p_recipient_name:recipient,p_body:body});if(error)throw error;toast("Your private draft has been saved. You can return to reread or edit it.");await loadTimeCapsules();}catch(err){toast(err.message||"Could not save your letter.");}finally{btn.disabled=false;}}
-  async function handleCapsuleAction(action,id){if(action!=="seal")return;const c=capsuleState.rows.find(x=>x.capsule_id===id);if(!c)return;if(!confirm("Seal this letter? You will still be able to read it before the opening date, but you will not be able to edit it."))return;try{const {error}=await state.supabase.rpc("capsule_seal_my_letter",{p_capsule_id:id});if(error)throw error;toast("Your letter is sealed. You can still reread it before opening day.");await loadTimeCapsules();}catch(err){toast(err.message||"Could not seal your letter.");}}
-  function subscribeCapsuleRealtime(){if(capsuleState.channel){state.supabase.removeChannel(capsuleState.channel);capsuleState.channel=null;}capsuleState.channel=state.supabase.channel("capsules-"+state.space.id).on("postgres_changes",{event:"*",schema:"public",table:"capsules",filter:`space_id=eq.${state.space.id}`},()=>{if(state.page==="capsule")loadTimeCapsules()}).subscribe();}
-
-
-  // Our Archive — shared keepsakes. Images are referenced by URL; no third-party storage is required.
-  const archiveTypes={moment:"Little moment",photo:"Photograph",song:"Song",discovery:"Discovery",quote:"Quote",first:"A little first",milestone:"Milestone"};
-  async function renderArchive(){
-    const root=$("#page-content");
-    root.innerHTML=`<div class="archive-page"><header class="archive-hero"><span class="eyebrow">OUR ARCHIVE · THE THINGS THAT STAY</span><h1>A home for the little things.</h1><p>Keep the moments, discoveries, songs, photographs and small firsts you don't want to lose. Anything you add here becomes part of your shared collection.</p></header><section class="archive-compose"><div><span class="eyebrow">ADD TO THE COLLECTION</span><h2>Save something worth remembering.</h2><p class="muted">A sentence is enough. A link or image can make it even more vivid.</p></div><form id="archive-form" class="archive-form"><label>What are we saving?<input id="archive-title" maxlength="120" placeholder="A day, a song, a funny moment…" required></label><div class="archive-form-row"><label>Kind<select id="archive-type">${Object.entries(archiveTypes).map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label><label>Date<input id="archive-date" type="date" value="${localDate()}" required></label></div><label>Tell the story<textarea id="archive-description" rows="3" maxlength="5000" placeholder="What happened? Why does it matter? (Optional)"></textarea></label><label>Photo or link URL <span class="archive-optional">(optional)</span><input id="archive-url" type="url" placeholder="https://…"></label><button class="btn btn-primary" type="submit">Add to Our Archive <span>→</span></button></form></section><section class="archive-library"><div class="archive-library-head"><div><span class="eyebrow">THE COLLECTION SO FAR</span><h2>Things worth keeping</h2></div><span id="archive-count">Loading…</span></div><div class="archive-tools"><input id="archive-search" type="search" placeholder="Search your memories…" aria-label="Search archive"><select id="archive-filter" aria-label="Filter archive"><option value="all">Everything</option>${Object.entries(archiveTypes).map(([v,l])=>`<option value="${v}">${l}s</option>`).join("")}</select></div><div id="archive-grid" class="archive-grid"><p class="muted">Gathering your memories…</p></div></section></div>`;
-    $("#archive-form").addEventListener("submit",saveArchiveMemory);await loadArchiveMemories();subscribeArchiveRealtime();
-  }
-  async function loadArchiveMemories(){const {data,error}=await state.supabase.from("memories").select("id,created_by,title,description,image_url,happened_on,created_at,memory_type,source_url,is_favourite").eq("space_id",state.space.id).order("happened_on",{ascending:false}).order("created_at",{ascending:false});if(error){$("#archive-grid").innerHTML=`<p class="muted">${escapeHTML(error.message)} · Apply the Stage 6 migration if needed.</p>`;return;}archiveState.rows=data||[];$("#archive-count").textContent=`${archiveState.rows.length} keepsakes`;renderArchiveCards();}
-  function renderArchiveCards(){const el=$("#archive-grid");if(!el)return;const q=archiveState.query.trim().toLowerCase();const rows=archiveState.rows.filter(m=>(archiveState.filter==="all"||m.memory_type===archiveState.filter)&&(!q||[m.title,m.description,m.memory_type,m.source_url].join(" ").toLowerCase().includes(q)));if(!rows.length){el.innerHTML='<div class="archive-empty"><span>✳</span><h3>Nothing here just yet.</h3><p>Add the first little thing, or try another search.</p></div>';return;}el.innerHTML=rows.map(m=>{const image=m.image_url;const url=m.source_url||m.image_url;const safeUrl=url&&/^https?:\/\//i.test(url)?escapeHTML(url):"";const safeImage=image&&/^https?:\/\//i.test(image)?escapeHTML(image):"";return `<article class="archive-card">${safeImage?`<a class="archive-image-link" href="${safeImage}" target="_blank" rel="noopener noreferrer"><img class="archive-image" src="${safeImage}" alt="${escapeHTML(m.title)}" loading="lazy" onerror="this.closest('.archive-image-link').remove()"></a>`:''}<div class="archive-card-content"><div class="archive-card-meta"><span>${escapeHTML(archiveTypes[m.memory_type]||"Keepsake")}</span><time>${m.happened_on?new Date(`${m.happened_on}T12:00:00`).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}):"Undated"}</time></div><h3>${escapeHTML(m.title)}</h3>${m.description?`<p>${escapeHTML(m.description)}</p>`:''}${safeUrl?`<a class="archive-source" href="${safeUrl}" target="_blank" rel="noopener noreferrer">Open saved link ↗</a>`:''}<div class="archive-card-foot"><span>${m.is_favourite?'✦ A favourite':'A shared keepsake'}</span>${m.created_by===state.user.id?`<button type="button" class="archive-delete" data-archive-delete="${m.id}" aria-label="Delete ${escapeHTML(m.title)}">Remove</button>`:''}</div></div></article>`;}).join("");}
-  async function saveArchiveMemory(e){e.preventDefault();const title=$("#archive-title").value.trim(),description=$("#archive-description").value.trim(),url=$("#archive-url").value.trim(),type=$("#archive-type").value,date=$("#archive-date").value;if(url&&!/^https?:\/\//i.test(url))return toast("Use a complete http or https link.");const btn=e.submitter;btn.disabled=true;try{const {error}=await state.supabase.from("memories").insert({space_id:state.space.id,created_by:state.user.id,title,description:description||null,memory_type:type,happened_on:date||localDate(),image_url:type==="photo"?url||null:null,source_url:url||null});if(error)throw error;e.target.reset();$("#archive-date").value=localDate();toast("Added to your shared archive.");await loadArchiveMemories();}catch(err){toast(err.message||"Could not save this keepsake.");}finally{btn.disabled=false;}}
-  async function deleteArchiveMemory(id){const item=archiveState.rows.find(x=>x.id===id);if(!item||item.created_by!==state.user.id)return;if(!confirm(`Remove “${item.title}” from the archive?`))return;const {error}=await state.supabase.from("memories").delete().eq("id",id).eq("created_by",state.user.id);if(error)return toast(error.message);toast("Keepsake removed.");await loadArchiveMemories();}
-  function subscribeArchiveRealtime(){if(archiveState.channel){state.supabase.removeChannel(archiveState.channel);archiveState.channel=null;}archiveState.channel=state.supabase.channel("archive-"+state.space.id).on("postgres_changes",{event:"*",schema:"public",table:"memories",filter:`space_id=eq.${state.space.id}`},()=>{if(state.page==="archive")loadArchiveMemories()}).subscribe();}
-
-  const challengeIdeas=[
-    {title:"Teach me one new word",category:"Vocabulary",cadence:"daily",description:"Choose an unfamiliar word, learn its meaning and use it naturally in a sentence."},
-    {title:"Find something fascinating",category:"Discovery",cadence:"daily",description:"Bring one surprising fact, discovery or explanation to the other person."},
-    {title:"A ten-minute creative sprint",category:"Creative",cadence:"daily",description:"Make something small: a sketch, a paragraph, a playlist or a tiny design."},
-    {title:"Ask a better question",category:"Connection",cadence:"weekly",description:"Ask a question that takes the conversation somewhere unexpected."},
-    {title:"Explore a new subject",category:"Learning",cadence:"weekly",description:"Spend time learning about a topic neither of you knows very well."},
-    {title:"Do something kind",category:"Kindness",cadence:"weekly",description:"Find one thoughtful action to make somebody's day a little better."},
-    {title:"Explain a difficult idea simply",category:"Learning",cadence:"weekly",description:"Choose a concept and explain it clearly without losing its important details."},
-    {title:"The no-phone hour",category:"Wellbeing",cadence:"weekly",description:"Spend an hour doing something enjoyable without checking your phones."}
-  ];
-  async function renderChallengeBoard(){
-    const root=$("#page-content");
-    root.innerHTML=`<div class="challenge-page"><header class="challenge-hero"><span class="eyebrow">CHALLENGE BOARD · LITTLE QUESTS, SHARED PROGRESS</span><h1>Make today a little more interesting.</h1><p>Choose small missions, learn something new, try something creative and cheer each other on. Every challenge is optional; this is encouragement, not pressure.</p></header><section class="challenge-create"><div><span class="eyebrow">START A NEW QUEST</span><h2>Put an idea into motion.</h2><p class="muted">Choose one of the suggestions or create your own challenge for both of you.</p><div class="challenge-ideas">${challengeIdeas.map((x,i)=>`<button type="button" class="challenge-idea" data-challenge-idea="${i}"><span>${escapeHTML(x.category)}</span><strong>${escapeHTML(x.title)}</strong></button>`).join("")}</div></div><form id="challenge-form" class="challenge-form"><label>Challenge title<input id="challenge-title" maxlength="120" required placeholder="What shall we try?"></label><label>What does it involve?<textarea id="challenge-description" maxlength="1200" rows="3" placeholder="A little explanation…"></textarea></label><div class="challenge-form-row"><label>Category<select id="challenge-category"><option>Learning</option><option>Vocabulary</option><option>Discovery</option><option>Creative</option><option>Connection</option><option>Kindness</option><option>Wellbeing</option><option>Adventure</option><option>Other</option></select></label><label>Frequency<select id="challenge-cadence"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="once">One-time</option></select></label></div><label>Try it by<input id="challenge-due" type="date" value="${localDate()}" required></label><button class="btn btn-primary" type="submit">Add this challenge <span>→</span></button></form></section><section class="challenge-board-panel"><div class="challenge-board-head"><div><span class="eyebrow">YOUR SHARED QUESTS</span><h2>In progress and completed</h2></div><span id="challenge-count">Loading…</span></div><div id="challenge-list" class="challenge-list"><p class="muted">Loading your challenges…</p></div></section><section class="challenge-score"><div><span class="eyebrow">A LITTLE ACCOUNTABILITY</span><h2>Progress, not perfection.</h2><p class="muted">Each person marks their own challenge complete. Completing a quest earns its points for that person.</p></div><div class="challenge-score-grid" id="challenge-score-grid"></div></section></div>`;
-    root.querySelectorAll("[data-challenge-idea]").forEach(b=>b.addEventListener("click",()=>{const x=challengeIdeas[Number(b.dataset.challengeIdea)];$("#challenge-title").value=x.title;$("#challenge-description").value=x.description;$("#challenge-category").value=x.category;$("#challenge-cadence").value=x.cadence;$("#challenge-title").focus();}));
-    await loadChallenges();subscribeChallengeRealtime();
-  }
-  async function loadChallenges(){
-    const {data:items,error}=await state.supabase.from("challenge_items").select("id,space_id,created_by,title,description,category,cadence,due_on,points,created_at").eq("space_id",state.space.id).order("due_on",{ascending:true}).order("created_at",{ascending:false});
-    if(error){$("#challenge-list").innerHTML=`<div class="challenge-empty"><h3>Challenge Board setup needed</h3><p>${escapeHTML(error.message)}</p><p>Apply the Stage 7 migration in Supabase.</p></div>`;return;}
-    challengeState.items=items||[];
-    const {data:progress,error:progressError}=await state.supabase.from("challenge_completions").select("id,challenge_id,user_id,completed_at").in("challenge_id",challengeState.items.map(x=>x.id).length?challengeState.items.map(x=>x.id):["00000000-0000-0000-0000-000000000000"]);
-    if(progressError){$("#challenge-list").innerHTML=`<p class="muted">${escapeHTML(progressError.message)}</p>`;return;}
-    challengeState.progress=progress||[];renderChallengeCards();
-  }
-  function renderChallengeCards(){
-    const list=$("#challenge-list");if(!list)return;const items=challengeState.items;$("#challenge-count").textContent=`${items.length} ${items.length===1?"challenge":"challenges"}`;
-    const memberIds=[...new Set(challengeState.progress.map(x=>x.user_id))];
-    const myDone=new Set(challengeState.progress.filter(x=>x.user_id===state.user.id).map(x=>x.challenge_id));
-    if(!items.length)list.innerHTML='<div class="challenge-empty"><span>✳</span><h3>No quests yet.</h3><p>Choose a suggested idea or add a challenge of your own.</p></div>';
-    else list.innerHTML=items.map(x=>{const mine=myDone.has(x.id),doneCount=challengeState.progress.filter(p=>p.challenge_id===x.id).length;const overdue=x.due_on<localDate()&&!mine;return `<article class="challenge-card ${mine?"is-done":""}"><div class="challenge-card-top"><span class="challenge-category">${escapeHTML(x.category)}</span><span class="challenge-points">${Number(x.points)||10} points</span></div><h3>${escapeHTML(x.title)}</h3>${x.description?`<p>${escapeHTML(x.description)}</p>`:""}<div class="challenge-card-meta"><span>${escapeHTML(x.cadence)} · Due ${new Date(`${x.due_on}T12:00:00`).toLocaleDateString(undefined,{day:"numeric",month:"short"})}${overdue?" · Past due":""}</span><span>${doneCount}/2 completed</span></div><div class="challenge-progress"><span style="width:${Math.min(100,doneCount*50)}%"></span></div><div class="challenge-card-foot"><button type="button" class="btn ${mine?"btn-outline":"btn-primary"}" data-challenge-done="${x.id}" data-done="${mine}">${mine?"✓ You completed this":"Mark my challenge complete"}</button>${x.created_by===state.user.id?`<button type="button" class="challenge-remove" data-challenge-delete="${x.id}">Remove</button>`:""}</div></article>`;}).join("");
-    const ids=[...new Set(challengeState.progress.map(x=>x.user_id))];const mineCount=challengeState.progress.filter(x=>x.user_id===state.user.id).length;const partnerCount=challengeState.progress.filter(x=>x.user_id!==state.user.id).length;
-    $("#challenge-score-grid").innerHTML=`<div><strong>${mineCount}</strong><span>Your completed quests</span></div><div><strong>${partnerCount}</strong><span>Partner's completed quests</span></div><div><strong>${mineCount+partnerCount}</strong><span>Total completions</span></div>`;
-  }
-  async function createChallenge(e){const title=$("#challenge-title").value.trim(),description=$("#challenge-description").value.trim();if(!title)return;const btn=e.submitter;btn.disabled=true;try{const {error}=await state.supabase.from("challenge_items").insert({space_id:state.space.id,created_by:state.user.id,title,description:description||null,category:$("#challenge-category").value,cadence:$("#challenge-cadence").value,due_on:$("#challenge-due").value,points:10});if(error)throw error;e.target.reset();$("#challenge-due").value=localDate();toast("Challenge added to your shared board.");await loadChallenges();}catch(err){toast(err.message||"Could not add this challenge.");}finally{btn.disabled=false;}}
-  async function toggleChallengeDone(id,done){try{if(done){const {error}=await state.supabase.from("challenge_completions").delete().eq("challenge_id",id).eq("user_id",state.user.id);if(error)throw error;toast("Completion undone.");}else{const {error}=await state.supabase.from("challenge_completions").insert({challenge_id:id,user_id:state.user.id});if(error)throw error;toast("Quest completed. Well done!");}await loadChallenges();}catch(err){toast(err.message||"Could not update challenge progress.");}}
-  async function deleteChallenge(id){const item=challengeState.items.find(x=>x.id===id);if(!item||item.created_by!==state.user.id)return;if(!confirm(`Remove “${item.title}” and its progress?`))return;const {error}=await state.supabase.from("challenge_items").delete().eq("id",id).eq("created_by",state.user.id);if(error)return toast(error.message);toast("Challenge removed.");await loadChallenges();}
-  function subscribeChallengeRealtime(){if(challengeState.channel)state.supabase.removeChannel(challengeState.channel);challengeState.channel=state.supabase.channel("challenges-"+state.space.id).on("postgres_changes",{event:"*",schema:"public",table:"challenge_items",filter:`space_id=eq.${state.space.id}`},()=>{if(state.page==="challenges")loadChallenges()}).on("postgres_changes",{event:"*",schema:"public",table:"challenge_completions"},()=>{if(state.page==="challenges")loadChallenges()}).subscribe();}
-  // Little Surprises — lightweight random activities plus shared private-space notes.
-  const mysteryPrompts=[
-    {title:"A tiny adventure",body:"Choose somewhere nearby neither of you has explored. Take a short walk and notice three things you would usually miss."},
-    {title:"The soundtrack swap",body:"Each choose one song for the other person. Listen without skipping, then explain your choices."},
-    {title:"Curiosity break",body:"Pick a subject at random and spend fifteen minutes learning one surprising thing about it."},
-    {title:"Make something",body:"Create a tiny poem, sketch, playlist, photo or story in ten minutes. It does not have to be perfect."},
-    {title:"Memory lane",body:"Find an old photograph or message and tell the story behind it."},
-    {title:"Question of the day",body:"Ask: What is something you have been quietly looking forward to? Give each other room to answer."},
-    {title:"Kindness mission",body:"Do one thoughtful thing for someone today, then share what you learned from the experience."},
-    {title:"Teach me",body:"Each teach the other one small thing you know how to do. Keep it practical and fun."}
-  ];
-  const fortunes=[
-    "A good conversation can turn an ordinary day into a memorable one.",
-    "Curiosity is a small door that opens into a much bigger world.",
-    "Make room for a little spontaneity today.",
-    "The best plans sometimes begin with: ‘What if we tried…?’",
-    "Pay attention to the details. They are often where the good stories hide.",
-    "A thoughtful question is a gift. Give one today.",
-    "Progress can be quiet. Keep showing up for the things that matter.",
-    "Try something unfamiliar. You do not need to be good at it to enjoy it.",
-    "Some of the nicest memories begin as unremarkable afternoons.",
-    "Be generous with encouragement, especially over small victories."
-  ];
-  function renderSurprises(){
-    const root=$("#page-content");
-    root.innerHTML=`<div class="surprise-page"><header class="surprise-hero"><span class="eyebrow">LITTLE SURPRISES · EXPECT THE UNEXPECTED</span><h1>Leave a little room for wonder.</h1><p>Pick a mystery, let a wheel make the decision, open a fortune or leave a note. Nothing here needs to be a big occasion.</p></header><div class="surprise-grid"><section class="surprise-card mystery-card"><span class="surprise-icon">✧</span><span class="eyebrow">THE MYSTERY BOX</span><h2>What's inside today?</h2><p>Open a box and receive a small shared activity or unexpected idea.</p><div id="mystery-result" class="surprise-result">A little surprise is waiting.</div><button class="btn btn-primary" data-surprise-action="mystery">Open the mystery box <span>↗</span></button></section><section class="surprise-card wheel-card"><span class="surprise-icon">◉</span><span class="eyebrow">THE ACTIVITY WHEEL</span><h2>Let chance decide.</h2><p>Can't decide what to do? Give the wheel a spin.</p><div class="wheel-stage"><div class="wheel-pointer">▼</div><div id="activity-wheel" class="activity-wheel"><span>SPIN</span></div></div><div id="wheel-result" class="surprise-result">The wheel is waiting for a spin.</div><button class="btn btn-primary" data-surprise-action="spin">Spin the wheel</button></section><section class="surprise-card fortune-card"><span class="surprise-icon">☼</span><span class="eyebrow">FORTUNE COOKIE</span><h2>A thought for today.</h2><p>Open a small reminder, question or nudge for the day ahead.</p><div class="fortune-cookie-art">🥠</div><blockquote id="fortune-result" class="fortune-result">Your fortune is tucked away.</blockquote><button class="btn btn-secondary" data-surprise-action="fortune">Crack open a fortune</button></section><section class="surprise-card notes-card"><span class="surprise-icon">♡</span><span class="eyebrow">SECRET NOTES</span><h2>Leave a little note.</h2><p>Send a short message for the other person to find when they visit this corner.</p><form id="surprise-note-form" class="surprise-note-form"><textarea id="surprise-note-text" rows="3" maxlength="800" required placeholder="A little reminder, an encouragement, a funny thought…"></textarea><button class="btn btn-primary" type="submit">Leave a note <span>→</span></button></form><div class="note-list-head"><strong>Notes left here</strong><span id="surprise-note-count">Loading…</span></div><div id="surprise-note-list" class="surprise-note-list"><p class="muted">Gathering the notes…</p></div></section></div><p class="surprise-footnote">The mystery box, wheel and fortunes are playful random picks. Notes are saved in your shared space and visible to both members.</p></div>`;
-    loadSurpriseNotes();subscribeSurpriseRealtime();
-  }
-  function handleSurpriseAction(action){
-    if(action==="mystery"){const item=mysteryPrompts[Math.floor(Math.random()*mysteryPrompts.length)];surpriseState.mystery=item;$("#mystery-result").innerHTML=`<strong>${escapeHTML(item.title)}</strong><p>${escapeHTML(item.body)}</p>`;return;}
-    if(action==="fortune"){const item=fortunes[Math.floor(Math.random()*fortunes.length)];surpriseState.fortune=item;$("#fortune-result").textContent=item;return;}
-    if(action==="spin"){const activities=["Play a quick game","Ask a Conversation Room question","Learn something new together","Take a short walk","Share a song","Solve a Think Tank puzzle","Add a memory to Our Archive","Try a creative ten-minute challenge"];const index=Math.floor(Math.random()*activities.length);const wheel=$("#activity-wheel");wheel.classList.remove("spinning");void wheel.offsetWidth;wheel.classList.add("spinning");const result=$("#wheel-result");result.textContent=`The wheel chose: ${activities[index]}`;return;}
-  }
-  async function loadSurpriseNotes(){const list=$("#surprise-note-list");if(!list)return;const {data,error}=await state.supabase.from("surprise_notes").select("id,author_id,note_text,created_at").eq("space_id",state.space.id).order("created_at",{ascending:false}).limit(50);if(error){list.innerHTML=`<p class="muted">${escapeHTML(error.message)} · Apply the Stage 8 migration.</p>`;return;}surpriseState.notes=data||[];renderSurpriseNotes();}
-  function renderSurpriseNotes(){const list=$("#surprise-note-list");if(!list)return;$("#surprise-note-count").textContent=`${surpriseState.notes.length} notes`;if(!surpriseState.notes.length){list.innerHTML='<div class="surprise-note-empty">No notes yet. Leave the first one.</div>';return;}list.innerHTML=surpriseState.notes.map(n=>`<article class="surprise-note"><p>${escapeHTML(n.note_text)}</p><footer><span>${n.author_id===state.user.id?"You":escapeHTML(partnerName())} · ${new Date(n.created_at).toLocaleDateString(undefined,{day:"numeric",month:"short"})}</span>${n.author_id===state.user.id?`<button type="button" data-note-delete="${n.id}">Remove</button>`:""}</footer></article>`).join("");}
-  async function saveSurpriseNote(e){const text=$("#surprise-note-text").value.trim();if(!text)return;const btn=e.submitter;btn.disabled=true;try{const {error}=await state.supabase.from("surprise_notes").insert({space_id:state.space.id,author_id:state.user.id,note_text:text});if(error)throw error;e.target.reset();toast("Your little note has been left.");await loadSurpriseNotes();}catch(err){toast(err.message||"Could not leave the note.");}finally{btn.disabled=false;}}
-  async function deleteSurpriseNote(id){const note=surpriseState.notes.find(n=>n.id===id);if(!note||note.author_id!==state.user.id)return;if(!confirm("Remove this note from your shared corner?"))return;const {error}=await state.supabase.from("surprise_notes").delete().eq("id",id).eq("author_id",state.user.id);if(error)return toast(error.message);await loadSurpriseNotes();toast("Note removed.");}
-  function subscribeSurpriseRealtime(){if(surpriseState.channel)state.supabase.removeChannel(surpriseState.channel);surpriseState.channel=state.supabase.channel("surprises-"+state.space.id).on("postgres_changes",{event:"*",schema:"public",table:"surprise_notes",filter:`space_id=eq.${state.space.id}`},()=>{if(state.page==="surprises")loadSurpriseNotes()}).subscribe();}
-
-  function renderSettings(){const root=$("#page-content");const code=state.space?.invite_code||"Unavailable";root.innerHTML=`<div class="settings-page"><header class="settings-hero"><span class="eyebrow">YOUR CORNER · PERSONAL SETTINGS</span><h1>Make yourself at home.</h1><p class="muted">A few details that help this shared space feel like yours.</p></header><div class="settings-grid"><section class="settings-card"><span class="eyebrow">YOUR PROFILE</span><h2>How should we call you?</h2><form id="profile-settings-form" class="stack"><label>Display name<input id="settings-display-name" maxlength="40" minlength="1" required value="${escapeHTML(state.profile?.display_name||"")}"></label><label>Email address<input value="${escapeHTML(state.user?.email||"")}" disabled></label><button class="btn btn-primary" type="submit">Save profile</button></form></section><section class="settings-card"><span class="eyebrow">YOUR SHARED SPACE</span><h2>${escapeHTML(state.space?.name||"Our Little Corner")}</h2><p class="muted">This is the invitation code for the other person to join your private space. Share it privately.</p><div class="invite-code-box"><strong>${escapeHTML(code)}</strong><button class="btn btn-outline" type="button" id="copy-invite-code">Copy code</button></div><div class="settings-detail"><span>Your partner</span><strong>${escapeHTML(partnerName())}</strong></div><div class="settings-detail"><span>Members</span><strong>${state.memberProfiles.length} / 2</strong></div></section></div><p class="settings-note">Your account email cannot be changed here. Use the account recovery and email-change options provided by Supabase if needed.</p></div>`;$("#copy-invite-code").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(code);toast("Invitation code copied.")}catch{toast("Copy unavailable. Select the code and copy it manually.")}})}
-  async function saveProfileSettings(e){const name=$("#settings-display-name").value.trim();if(!name)return toast("Enter a display name.");const btn=e.submitter;btn.disabled=true;try{const {data,error}=await state.supabase.from("profiles").update({display_name:name}).eq("id",state.user.id).select().single();if(error)throw error;state.profile=data;state.memberProfiles=state.memberProfiles.map(p=>p.user_id===state.user.id?{...p,display_name:name}:p);toast("Your profile has been updated.");renderSettings();}catch(err){toast(err.message||"Could not update your profile.")}finally{btn.disabled=false}}
-  function homeMarkup(){return `<section class="welcome-row"><div><span class="eyebrow">A PLACE TO LAND</span><h1 id="welcome-heading">Good day, ${escapeHTML(displayName())}.</h1><p class="muted">A little corner for the things worth sharing.</p></div><div class="date-chip"><span>✳</span><div><small>TODAY</small><strong id="date-chip-text">${new Date().toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"})}</strong></div></div></section>
-  <section class="hero-panel"><div class="hero-copy"><span class="eyebrow light">YOUR SHARED SPACE</span><h2>Small moments.<br><em>Good memories.</em></h2><p>Make room for a game, a new idea, or one more thing to remember.</p><button class="btn btn-light" data-page="playroom">Explore the corner <span>↗</span></button></div><div class="hero-art"><div class="sun-disc"></div><div class="hero-arch"></div><div class="hero-star star-a">✳</div><div class="hero-star star-b">✦</div><div class="hero-caption">A WORLD<br>OF TWO</div></div></section>
-  <section class="section-heading"><div><span class="eyebrow">A LITTLE STRUCTURE</span><h2>Today's to-do list</h2><p class="muted">Your plans, your pace. A little encouragement goes a long way.</p></div><span class="section-spark">✳</span></section>
-  <section class="todo-grid"><article class="todo-card"><div class="todo-card-head"><div class="person-mark barnabas-mark">${escapeHTML(displayName().slice(0,1).toUpperCase())}</div><div class="person-heading"><strong>${escapeHTML(displayName())}</strong><small>Today's intentions</small></div><span class="progress-pill" id="my-progress">0 / 0 done</span></div><form id="my-task-form" class="add-task-form"><input id="my-task-input" maxlength="180" placeholder="Add something you want to do…" required><button type="submit">+</button></form><div id="my-task-list" class="task-list"></div><div class="todo-foot"><span id="my-task-summary"></span><span class="tiny-leaf">✳</span></div></article>
-  <article class="todo-card"><div class="todo-card-head"><div class="person-mark jesu-mark">${escapeHTML(partnerName().slice(0,1).toUpperCase())}</div><div class="person-heading"><strong>${escapeHTML(partnerName())}</strong><small>Today's intentions</small></div><span class="progress-pill" id="her-progress">0 / 0 done</span></div><div id="her-task-list" class="task-list"></div><div class="encouragement" id="encouragement"><span>♡</span><p>Cheering each other on.</p></div><div class="todo-foot"><span id="her-task-summary"></span><span class="tiny-leaf">✳</span></div></article></section>
-  <section class="dashboard-lower"><article class="feature-card capsule-teaser"><div class="feature-icon">◷</div><span class="eyebrow">A NOTE FOR LATER</span><h3>Time Capsule</h3><p>Write something for a future version of someone you care about.</p><button class="text-link" data-page="capsule">Visit the capsule →</button><div class="envelope-art">✉</div></article><article class="feature-card prompt-teaser"><div class="feature-icon">✧</div><span class="eyebrow">TODAY'S CONVERSATION</span><h3 id="daily-question">${escapeHTML(questions[Math.floor(Math.random()*questions.length)])}</h3><p>Answer it, then compare notes.</p><button id="new-question" class="text-link">Another question ↻</button></article><article class="feature-card stats-teaser"><div class="feature-icon">▧</div><span class="eyebrow">YOUR CORNER, SO FAR</span><h3>Little by little</h3><div class="mini-stats"><div><strong id="stat-tasks">${state.tasks.filter(t=>t.is_done).length}</strong><small>Tasks done</small></div><div><strong>0</strong><small>Memories</small></div><div><strong>0</strong><small>Games</small></div></div></article></section><footer class="page-footer">Made with intention <span>✳</span> Our Little Corner</footer>`}
-  document.addEventListener("DOMContentLoaded",init);
+  await draw(); S.napTimer=setInterval(draw,3000);
+}
+document.addEventListener("DOMContentLoaded", init);
 })();
