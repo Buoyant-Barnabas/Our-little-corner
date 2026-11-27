@@ -7,7 +7,7 @@ const S = { sb:null, user:null, profile:null, space:null, partner:null, role:nul
 const pick = a => a[Math.floor(Math.random()*a.length)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store = { get(k,d){try{return JSON.parse(localStorage.getItem("olc."+k))??d}catch{return d}}, set(k,v){try{localStorage.setItem("olc."+k,JSON.stringify(v))}catch{}} };
-const toast = m => { const e=document.createElement("div"); e.className="toast"; e.textContent=m; $("#toast-region").append(e); setTimeout(()=>e.remove(),4200); };
+const toast = m => { const e=document.createElement("div"); e.className="toast"; e.textContent=/permission denied|schema cache|could not find the (table|function)/i.test(m)?m+" — run the latest supabase/schema.sql in Supabase.":m; $("#toast-region").append(e); setTimeout(()=>e.remove(),4200); };
 const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 const myName = () => S.demo ? cfg.OWNER_NAME||"You" : S.profile?.display_name || S.user?.email?.split("@")[0] || "friend";
 const herName = () => S.partner?.display_name || (S.demo ? cfg.PARTNER_NAME : null) || (myName()===cfg.OWNER_NAME ? cfg.PARTNER_NAME : cfg.OWNER_NAME) || "Your person";
@@ -39,7 +39,7 @@ function onClick(e){
   if(t.dataset.page){ e.preventDefault(); return showPage(t.dataset.page); }
   const a=t.dataset.act, v=t.dataset.v;
   if(a==="tab-signin"||a==="tab-signup") return setMode(a.slice(4));
-  const fn={ demo:startDemo, signout:signOut, menu:()=>$("#sidebar").classList.toggle("open"), game:()=>showGame(v), question:()=>{$("#daily-q").textContent=pick(QUESTIONS)}, deltask:()=>delTask(v), copy:copyCode, capopen:()=>capsulePage(v), capsave:()=>capWrite(false), capseal:()=>capWrite(true), react:()=>react(v), napnew:napNew, ping:()=>ping(v), riddle:()=>riddle(+t.dataset.v), listdone:()=>listDone(v), listdel:()=>listDel(v), theme:()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("theme",t)}, delevt:()=>delEvent(v),
+  const fn={ demo:startDemo, signout:signOut, menu:()=>$("#sidebar").classList.toggle("open"), game:()=>showGame(v), question:()=>{$("#daily-q").textContent=pick(QUESTIONS)}, deltask:()=>delTask(v), copy:copyCode, mode:()=>{const [g,m]=v.split("|"); showGame(g,m)}, capopen:()=>capsulePage(v), capsave:()=>capWrite(false), capseal:()=>capWrite(true), react:()=>react(v), napnew:napNew, ping:()=>ping(v), riddle:()=>riddle(+t.dataset.v), listdone:()=>listDone(v), listdel:()=>listDel(v), theme:()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("theme",t)}, delevt:()=>delEvent(v),
     "q-next":()=>{$("#deck-q").textContent=pick(QUESTIONS)}, fortune:()=>{$("#fx").textContent="🥠 "+pick(FORTUNES)}, wheel:()=>{$("#fx").textContent="🎡 "+pick(ACTIVITIES)}, secret:()=>{$("#fx").textContent="🎁 "+pick(["Do something kind for the other person today, anonymously.","Hide a note somewhere they'll find it.","Send them your favourite photo of the two of you."])}, chal:()=>{const c=pick(CHALLENGES);$("#fx").innerHTML=`<b>${c[0]}</b><br>${c[1]}`} }[a];
   if(fn) fn(t);
 }
@@ -60,8 +60,8 @@ async function authSubmit(e){
 async function handleSession(session){
   if(!S.sb) return;
   if(!session){ S.user=null; S.loadedFor=null; if(S.channel){S.sb.removeChannel(S.channel);S.channel=null} return screen("auth"); }
-  if(S.loadedFor===session.user.id) return; S.user=session.user;
-  try{ await loadSpace(); S.loadedFor=session.user.id; }catch(err){ console.error(err); toast(err.message||"Could not load your space."); }
+  if(S.loadedFor===session.user.id||S.loading===session.user.id) return; S.user=session.user; S.loading=session.user.id;
+  try{ await loadSpace(); S.loadedFor=session.user.id; }catch(err){ console.error(err); toast(err.message||"Could not load your space."); } finally{ S.loading=null; }
 }
 async function loadSpace(){
   const sb=S.sb; let {data:p,error}=await sb.from("profiles").select("*").eq("id",S.user.id).maybeSingle(); if(error) throw error;
@@ -71,7 +71,7 @@ async function loadSpace(){
   if(!m.data) return screen("setup");
   S.space=m.data.shared_spaces; S.role=m.data.role;
   const mem=await sb.from("space_members").select("user_id").eq("space_id",S.space.id).neq("user_id",S.user.id).maybeSingle();
-  if(mem.data){ const pr=await sb.from("profiles").select("*").eq("id",mem.data.user_id).maybeSingle(); S.partner=pr.data||null; } else S.partner=null;
+  S.partnerId=mem.data?.user_id||null; if(mem.data){ const pr=await sb.from("profiles").select("*").eq("id",mem.data.user_id).maybeSingle(); S.partner=pr.data||null; } else S.partner=null;
   await loadTasks(); subscribe(); enterApp();
 }
 async function createSpace(e){
@@ -163,10 +163,14 @@ function homeHTML(){
 }
 
 /* ---------- games ---------- */
-function showGame(g){ clearInterval(S.napTimer); clearInterval(S.napTick);
+async function showGame(g,mode){ clearInterval(S.napTimer); clearInterval(S.napTick);
   const el=$("#page-content"); S.page="playroom"; $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page==="playroom")); $("#page-label").textContent="PLAYROOM";
-  if(!g){ el.innerHTML=head("The Playroom","A little friendly competition, a lot of fun.")+`<div class="grid3" style="margin-top:0">${[["ttt","⭕","Tic-Tac-Toe","You vs the computer"],["hangman","🔤","Hangman","Guess the word"],["memory","🃏","Memory Match","Find all the pairs"],["trivia","🧠","Brain Battle","Two players, one phone"],["word","🔎","Word Detective","Daily 5-letter word"],["nap","✍️","Name Animal Place Thing","Live, you vs her"],["truth","🎭","Truth or Skip","2 skips each"],["wyr","⚖️","Would You Rather","Pick a side"]].map(x=>`<button class="game-tile" data-act="game" data-v="${x[0]}"><span class="ic">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join("")}</div>`; return; }
-  el.innerHTML=`<button class="text-button back" data-act="game" data-v="">← All games</button><div class="card game-box" id="game"></div>`; ({ttt,hangman,memory,wyr,trivia,word:wordle,nap,truth:truthskip}[g])();
+  if(g&&!S.demo&&S.sb&&S.space&&!S.partnerId) await refreshPartner();
+  if(!g){ el.innerHTML=head("The Playroom","A little friendly competition, a lot of fun.")+`<div class="grid3" style="margin-top:0">${[["ttt","⭕","Tic-Tac-Toe","Play her, or the computer"],["hangman","🔤","Hangman","Guess the word"],["memory","🃏","Memory Match","Find all the pairs"],["trivia","🧠","Brain Battle","Two players, one phone"],["word","🔎","Word Detective","Daily 5-letter word"],["nap","✍️","Name Animal Place Thing","Live, you vs her"],["truth","🎭","Truth or Skip","2 skips each"],["wyr","⚖️","Would You Rather","Pick a side"]].map(x=>`<button class="game-tile" data-act="game" data-v="${x[0]}"><span class="ic">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join("")}</div>`; return; }
+  el.innerHTML=`<button class="text-button back" data-act="game" data-v="">← All games</button><div class="card game-box" id="game"></div>`; const solo={ttt,hangman,memory,wyr,trivia,word:wordle,nap,truth:truthskip}, live={ttt:lttt,hangman:lhang,memory:lmem,wyr:lwyr,trivia:ltriv,truth:ltruth};
+  if(live[g]){ if(S.partnerId&&!S.demo&&!mode){ const w=herName(); $("#game").innerHTML=`<div class="big">How do you want to play?</div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn btn-primary" data-act="mode" data-v="${g}|live">👫 Live with ${esc(w)}</button><button class="btn btn-outline" data-act="mode" data-v="${g}|solo">${g==="ttt"?"🤖 Vs computer":"On this phone"}</button></div><p class="scoreline">Live: you each play on your own phone.</p>`; return; }
+    if(mode==="live") return live[g](); }
+  solo[g]();
 }
 const win=()=>store.set("wins",store.get("wins",0)+1);
 function ttt(){
@@ -295,8 +299,8 @@ function wordle(){
   const score=g=>{ const r=Array(5).fill("a"), left=[...ans]; [...g].forEach((c,i)=>{if(c===ans[i]){r[i]="c";left[i]=null}}); [...g].forEach((c,i)=>{if(r[i]==="a"&&left.includes(c)){r[i]="p";left[left.indexOf(c)]=null}}); return r; };
   const col={c:"background:var(--mint);color:#04060c",p:"background:var(--gold);color:#04060c",a:"background:var(--s2)"};
   const draw=()=>{ const won=G.includes(ans), over=won||G.length>=6;
-    $("#game").innerHTML=`<span class="eyebrow">WORD DETECTIVE · TODAY'S WORD</span><div style="display:grid;gap:6px;margin:16px auto;max-width:280px">${Array.from({length:6},(_,r)=>`<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px">${Array.from({length:5},(_,c)=>{const g=G[r];return `<div style="aspect-ratio:1;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;font:800 22px var(--serif);${g?col[score(g)[c]]:""}">${g?g[c]:""}</div>`}).join("")}</div>`).join("")}</div>${over?`<div class="big">${won?"Got it! 🎉":"The word was "+ans}</div>`:`<div class="add-task"><input id="wg" maxlength="5" placeholder="5-letter guess" autocomplete="off"><button id="wgo" aria-label="Guess">→</button></div>`}<p class="scoreline">Green = right spot · Gold = wrong spot. Same word for both of you today!</p>`;
-    if(won&&!G.won){ win(); G.won=1; } const b=$("#wgo"); if(b) b.onclick=()=>{ const v=$("#wg").value.trim().toUpperCase(); if(!/^[A-Z]{5}$/.test(v)) return toast("Enter exactly 5 letters."); G.push(v); draw(); }; };
+    $("#game").innerHTML=`<span class="eyebrow">WORD DETECTIVE · TODAY'S WORD</span><div style="display:grid;gap:6px;margin:16px auto;max-width:280px">${Array.from({length:6},(_,r)=>`<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px">${Array.from({length:5},(_,c)=>{const g=G[r];return `<div style="aspect-ratio:1;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;font:800 22px var(--serif);${g?col[score(g)[c]]:""}">${g?g[c]:""}</div>`}).join("")}</div>`).join("")}</div>${over?`<div class="big">${won?"Got it! 🎉":"The word was "+ans}</div><div id="wrace" class="scoreline"></div>`:`<div class="add-task"><input id="wg" maxlength="5" placeholder="5-letter guess" autocomplete="off"><button id="wgo" aria-label="Guess">→</button></div>`}<p class="scoreline">Green = right spot · Gold = wrong spot. Same word for both of you today!</p>`;
+    if(won&&!G.won){ win(); G.won=1; } if(over&&!G.rep&&S.partnerId&&!S.demo){ G.rep=1; wordRace(G.length,won); } const b=$("#wgo"); if(b) b.onclick=()=>{ const v=$("#wg").value.trim().toUpperCase(); if(!/^[A-Z]{5}$/.test(v)) return toast("Enter exactly 5 letters."); G.push(v); draw(); }; };
   draw();
 }
 
@@ -343,6 +347,89 @@ async function nap(){
     el.innerHTML=`<span class="eyebrow">LETTER ${r.letter}</span><table class="nap-t"><tr><th></th><th>${esc(myName())}</th><th>${esc(herName())}</th></tr>${CATS.map(row).join("")}<tr><th>Score</th><th>${sc(mine,her)}</th><th>${her?sc(her,mine):"…"}</th></tr></table><p class="scoreline">${her?"10 points for a valid answer, 5 if you both wrote the same one.":`Waiting for ${esc(herName())} to finish… 💙`}</p><button class="btn btn-outline" data-act="napnew">New round</button>`;
   };
   await draw(); S.napTimer=setInterval(draw,3000);
+}
+
+/* ---------- live two-player engine (both phones share one saved game state) ---------- */
+async function refreshPartner(){ const m=await S.sb.from("space_members").select("user_id").eq("space_id",S.space.id).neq("user_id",S.user.id).maybeSingle(); if(m.data){ S.partnerId=m.data.user_id; const r=await S.sb.from("profiles").select("*").eq("id",S.partnerId).maybeSingle(); if(r.data) S.partner=r.data; } }
+const nm=id=>id===S.user.id?myName():herName();
+async function liveOpen(game,init,render){
+  clearInterval(S.napTimer); const L=S.live={game,row:null,render};
+  const get=async()=>{ const {data,error}=await S.sb.from("live_games").select("*").eq("space_id",S.space.id).eq("game",game).maybeSingle(); if(error) toast(error.message); return data; };
+  let row=await get(); if(!row){ await S.sb.from("live_games").insert({space_id:S.space.id,game,state:init(),updated_by:S.user.id}); row=await get(); }
+  if(!row) return; L.row=row; render(row.state);
+  S.napTimer=setInterval(async()=>{ if(S.live!==L) return clearInterval(S.napTimer); const r=await get(); if(r&&r.version!==L.row.version){ L.row=r; render(r.state); } },1500);
+}
+async function liveMove(fn){
+  const L=S.live; if(!L||!L.row) return; const ns=fn(JSON.parse(JSON.stringify(L.row.state))); if(!ns) return;
+  const {data,error}=await S.sb.from("live_games").update({state:ns,version:L.row.version+1,updated_by:S.user.id,updated_at:new Date().toISOString()}).eq("id",L.row.id).eq("version",L.row.version).select();
+  if(error) return toast(error.message);
+  if(data&&data[0]){ L.row=data[0]; L.render(ns); } else { const {data:r}=await S.sb.from("live_games").select("*").eq("id",L.row.id).single(); if(r){ L.row=r; L.render(r.state); } }
+}
+const TTTL=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]], tw=b=>TTTL.find(l=>b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[0]]===b[l[2]]);
+function lttt(){
+  const ids=[S.user.id,S.partnerId].sort(), mk=["X","O"], fresh=()=>({b:Array(9).fill(""),t:0,w:null,s0:0,sc:{}});
+  const render=s=>{ const w=tw(s.b), my=s.w===null&&ids[s.t]===S.user.id;
+    const msg=s.w===null?(my?"Your move":`Waiting for ${esc(nm(ids[s.t]))}…`):s.w===2?"A draw. Well played.":`${esc(nm(ids[s.w]))} won! 🎉`;
+    $("#game").innerHTML=`<span class="eyebrow">TIC-TAC-TOE · LIVE</span><div class="big">${msg}</div><div class="ttt">${s.b.map((c,i)=>`<button class="cell ${c.toLowerCase()} ${w&&w.includes(i)?"win":""}" data-i="${i}" ${c||!my?"disabled":""} aria-label="Square ${i+1}">${c}</button>`).join("")}</div>${s.w!==null?`<button class="btn btn-outline" id="again">Play again</button>`:""}<p class="scoreline">You are ${mk[ids.indexOf(S.user.id)]} · ${esc(myName())} ${s.sc[S.user.id]||0} — ${s.sc[S.partnerId]||0} ${esc(herName())}</p>`;
+    $$(".cell").forEach(c=>c.onclick=()=>liveMove(st=>{ const i=+c.dataset.i; if(st.w!==null||st.b[i]||ids[st.t]!==S.user.id) return null; st.b[i]=mk[st.t]; if(tw(st.b)){ st.w=st.t; st.sc[ids[st.t]]=(st.sc[ids[st.t]]||0)+1; } else if(st.b.every(Boolean)) st.w=2; else st.t=1-st.t; return st; }));
+    const a=$("#again"); if(a) a.onclick=()=>liveMove(st=>{ st.s0=1-st.s0; st.b=Array(9).fill(""); st.t=st.s0; st.w=null; return st; }); };
+  liveOpen("ttt",fresh,render);
+}
+function lhang(){
+  const both=[S.user.id,S.partnerId], fresh=()=>({ph:"set",word:"",setter:null,g:[],next:null});
+  const render=s=>{ const g=$("#game");
+    if(s.ph==="set"){ const can=!s.next||s.next===S.user.id;
+      g.innerHTML=`<span class="eyebrow">HANGMAN · LIVE</span>`+(can?`<div class="big">Pick a secret word for ${esc(herName())}</div><form id="hw" class="add-task"><input id="hwi" maxlength="20" placeholder="Letters only" autocomplete="off" required><button aria-label="Set word">✓</button></form>`:`<div class="big">Waiting for ${esc(herName())} to pick a word… 💙</div>`);
+      const f=$("#hw"); if(f) f.onsubmit=e=>{ e.preventDefault(); const w=$("#hwi").value.trim().toUpperCase(); if(!/^[A-Z]{3,20}$/.test(w)) return toast("Use 3 to 20 letters, no spaces."); liveMove(st=>{ if(st.ph!=="set") return null; st.word=w; st.setter=S.user.id; st.ph="play"; st.g=[]; return st; }); }; return; }
+    const wrong=s.g.filter(c=>!s.word.includes(c)).length, lives=6-wrong, won=[...s.word].every(c=>s.g.includes(c)), over=won||lives<=0, setter=s.setter===S.user.id;
+    g.innerHTML=`<span class="eyebrow">HANGMAN · LIVE</span><div class="word">${[...s.word].map(c=>s.g.includes(c)||over||setter?c:"_").join(" ")}</div><div>${"💙".repeat(Math.max(lives,0))}${"🖤".repeat(Math.min(wrong,6))}</div><div class="big">${over?(won?"Word found! 🎉":"Out of hearts!"):setter?`${esc(herName())} is guessing…`:"Pick a letter"}</div><div class="keys">${"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(c=>`<button class="key ${s.g.includes(c)&&s.word.includes(c)?"hit":""}" data-k="${c}" ${s.g.includes(c)||over||setter?"disabled":""}>${c}</button>`).join("")}</div>${over?`<button class="btn btn-outline" id="again">Swap roles</button>`:""}`;
+    $$(".key").forEach(k=>k.onclick=()=>liveMove(st=>{ const c=k.dataset.k; if(st.setter===S.user.id||st.g.includes(c)) return null; st.g.push(c); return st; }));
+    const a=$("#again"); if(a) a.onclick=()=>liveMove(st=>{ st.next=both.find(x=>x!==st.setter); st.ph="set"; st.word=""; st.setter=null; st.g=[]; return st; }); };
+  liveOpen("hangman",fresh,render);
+}
+function lmem(){
+  const E=["💙","⭐","🌙","🔥","🎧","🌊","🦋","🍀"], ids=[S.user.id,S.partnerId].sort(), fresh=()=>({deck:[...E,...E].sort(()=>Math.random()-.5),open:[],done:{},t:0,sc:{},pend:false});
+  const render=s=>{ const n=Object.keys(s.done).length, my=ids[s.t]===S.user.id&&!s.pend, a=s.sc[S.user.id]||0, b=s.sc[S.partnerId]||0;
+    $("#game").innerHTML=`<span class="eyebrow">MEMORY MATCH · LIVE</span><div class="big">${n===16?(a===b?"A tie! 🤝":`${esc(nm(a>b?S.user.id:S.partnerId))} wins! 🎉`):ids[s.t]===S.user.id?"Your turn":`${esc(nm(ids[s.t]))}'s turn`}</div><div class="mem">${s.deck.map((c,i)=>{ const sh=s.open.includes(i)||s.done[i]!==undefined; return `<button class="mc ${sh?"open":""} ${s.done[i]!==undefined?"matched":""}" data-i="${i}" aria-label="Card ${i+1}">${sh?c:"?"}</button>`; }).join("")}</div><p class="scoreline">${esc(myName())} ${a} — ${b} ${esc(herName())}</p>${n===16?`<button class="btn btn-outline" id="again">New game</button>`:""}`;
+    $$(".mc").forEach(c=>c.onclick=()=>{ if(!my) return; const i=+c.dataset.i;
+      liveMove(st=>{ if(ids[st.t]!==S.user.id||st.pend||st.open.includes(i)||st.done[i]!==undefined) return null; st.open.push(i);
+        if(st.open.length===2){ const [x,y]=st.open; if(st.deck[x]===st.deck[y]){ st.done[x]=st.done[y]=S.user.id; st.sc[S.user.id]=(st.sc[S.user.id]||0)+1; st.open=[]; } else st.pend=true; } return st; })
+      .then(()=>{ const r=S.live?.row?.state; if(r&&r.pend&&ids[r.t]===S.user.id) setTimeout(()=>liveMove(st=>{ if(!st.pend) return null; st.open=[]; st.pend=false; st.t=1-st.t; return st; }),1200); }); });
+    const a2=$("#again"); if(a2) a2.onclick=()=>liveMove(()=>fresh()); };
+  liveOpen("memory",fresh,render);
+}
+function lwyr(){
+  const fresh=()=>({q:Math.floor(Math.random()*WYR.length),p:{}});
+  const render=s=>{ const q=WYR[s.q], me=s.p[S.user.id], her=s.p[S.partnerId], both=me!==undefined&&her!==undefined;
+    $("#game").innerHTML=`<span class="eyebrow">WOULD YOU RATHER · LIVE</span><div class="wyr">${q.map((o,k)=>`<button data-k="${k}" ${me!==undefined?"disabled":""} style="${me===k?"border-color:var(--blue)":""}">${esc(o)}${both?`<br><small>${me===k?"You":""}${me===k&&her===k?" + ":""}${her===k?esc(herName()):""}</small>`:me===k?"<br><small>Your pick</small>":""}</button>`).join("")}</div><p class="scoreline">${both?(me===her?"You picked the same! 💙":"Different picks. Ask each other why!"):me!==undefined?`Waiting for ${esc(herName())}…`:"Pick one. Picks are revealed when you both choose."}</p>${both?`<button class="btn btn-outline" id="again">Next one</button>`:""}`;
+    $$(".wyr button").forEach(b=>b.onclick=()=>liveMove(st=>{ if(st.p[S.user.id]!==undefined) return null; st.p[S.user.id]=+b.dataset.k; return st; }));
+    const a=$("#again"); if(a) a.onclick=()=>liveMove(st=>{ if(st.p[S.user.id]===undefined||st.p[S.partnerId]===undefined) return null; return fresh(); }); };
+  liveOpen("wyr",fresh,render);
+}
+const TQ=[["Largest planet?",["Mars","Jupiter","Venus","Earth"],1],["How many continents?",["5","6","7","8"],2],["Capital of Nigeria?",["Lagos","Abuja","Kano","Ibadan"],1],["Chemical symbol for water?",["H2O","CO2","O2","NaCl"],0],["Fastest land animal?",["Lion","Horse","Cheetah","Leopard"],2],["Days in a leap year?",["365","366","364","367"],1],["Blue + yellow makes?",["Green","Purple","Orange","Brown"],0],["Smallest prime number?",["0","1","2","3"],2]];
+function ltriv(){
+  const fresh=()=>({o:TQ.map((_,i)=>i).sort(()=>Math.random()-.5),i:0,p:{},sc:{}});
+  const render=s=>{ const a=s.sc[S.user.id]||0, b=s.sc[S.partnerId]||0, g=$("#game");
+    if(s.i>=TQ.length){ g.innerHTML=`<span class="eyebrow">BRAIN BATTLE · LIVE</span><div class="big">${a===b?"It's a tie! 🤝":`${esc(nm(a>b?S.user.id:S.partnerId))} wins! 🎉`}</div><p class="scoreline">${esc(myName())} ${a} — ${b} ${esc(herName())}</p><button class="btn btn-outline" id="again">Rematch</button>`; $("#again").onclick=()=>liveMove(()=>fresh()); return; }
+    const q=TQ[s.o[s.i]], me=s.p[S.user.id], her=s.p[S.partnerId], both=me!==undefined&&her!==undefined;
+    g.innerHTML=`<span class="eyebrow">BRAIN BATTLE · LIVE · ${s.i+1}/${TQ.length}</span><div class="big">${esc(q[0])}</div><div class="wyr">${q[1].map((o,k)=>`<button data-k="${k}" ${me!==undefined?"disabled":""} style="${both&&q[2]===k?"border-color:var(--mint)":me===k?"border-color:var(--blue)":""}">${esc(o)}${both?`<br><small>${me===k?"You":""}${me===k&&her===k?" + ":""}${her===k?esc(herName()):""}</small>`:""}</button>`).join("")}</div><p class="scoreline">${esc(myName())} ${a} — ${b} ${esc(herName())} · ${both?"Both answered":me!==undefined?`Waiting for ${esc(herName())}…`:"Your answer stays hidden until you both reply."}</p>${both?`<button class="btn btn-outline" id="next">Next →</button>`:""}`;
+    $$(".wyr button").forEach(x=>x.onclick=()=>liveMove(st=>{ if(st.p[S.user.id]!==undefined) return null; st.p[S.user.id]=+x.dataset.k; if(st.p[S.partnerId]!==undefined) for(const id of [S.user.id,S.partnerId]) if(st.p[id]===TQ[st.o[st.i]][2]) st.sc[id]=(st.sc[id]||0)+1; return st; }));
+    const n=$("#next"); if(n) n.onclick=()=>liveMove(st=>{ if(st.p[S.user.id]===undefined||st.p[S.partnerId]===undefined) return null; st.i++; st.p={}; return st; }); };
+  liveOpen("trivia",fresh,render);
+}
+const TRQ=["What is your most embarrassing moment?","What is something you have never told anyone?","What is your biggest fear?","Who was your first crush?","What is a habit you wish you could drop?","What do you secretly love that others find odd?","What is the best compliment you ever got?","What is one thing you would change about your past?","What is your guilty-pleasure song?","What made you smile about the other person this week?"];
+function ltruth(){
+  const ids=[S.user.id,S.partnerId].sort(), fresh=()=>({t:0,q:pick(TRQ),sk:{},n:0});
+  const render=s=>{ const cur=ids[s.t], my=cur===S.user.id, left=2-(s.sk[S.user.id]||0);
+    $("#game").innerHTML=`<span class="eyebrow">TRUTH OR SKIP · LIVE</span><div class="big">${my?"Your truth:":`${esc(nm(cur))}'s truth:`}</div><div class="big" style="color:var(--sky)">${esc(s.q)}</div>${my?`<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn btn-primary" id="ans">I answered ✓</button><button class="btn btn-outline" id="skp" ${left>0?"":"disabled"}>Skip (${Math.max(left,0)} left)</button></div>`:`<p class="muted">Waiting for ${esc(nm(cur))} to answer or skip…</p>`}<p class="scoreline">${esc(myName())}: ${Math.max(2-(s.sk[S.user.id]||0),0)} skips left · ${esc(herName())}: ${Math.max(2-(s.sk[S.partnerId]||0),0)} skips left · Round ${s.n+1}</p>`;
+    const adv=skip=>liveMove(st=>{ if(ids[st.t]!==S.user.id) return null; if(skip){ if((st.sk[S.user.id]||0)>=2) return null; st.sk[S.user.id]=(st.sk[S.user.id]||0)+1; } st.t=1-st.t; st.q=pick(TRQ); st.n++; return st; });
+    const a=$("#ans"), k=$("#skp"); if(a) a.onclick=()=>adv(false); if(k) k.onclick=()=>adv(true); };
+  liveOpen("truth",fresh,render);
+}
+async function wordRace(n,won){
+  const render=s=>{ const el=$("#wrace"); if(!el) return; const r=s.day===today()?s.res:{}, f=id=>r[id]?(r[id].w?`solved in ${r[id].n}`:"did not solve it"):"hasn't finished yet"; el.innerHTML=`${esc(myName())}: ${f(S.user.id)} · ${esc(herName())}: ${f(S.partnerId)}`; };
+  await liveOpen("word",()=>({day:today(),res:{}}),render);
+  liveMove(st=>{ if(st.day!==today()){ st.day=today(); st.res={}; } st.res[S.user.id]={n,w:won}; return st; });
 }
 document.addEventListener("DOMContentLoaded", init);
 })();
