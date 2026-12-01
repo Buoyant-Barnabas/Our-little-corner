@@ -1,0 +1,518 @@
+/* Our Little Corner v2. Needs config.js (Supabase) for accounts; games work offline too. */
+(() => {
+const cfg = window.OLC_CONFIG || {};
+if(!cfg.PARTNER_NAME||/^jesufolakunmi$/i.test(cfg.PARTNER_NAME)) cfg.PARTNER_NAME="Firdaus";
+const fixName=n=>/^jesufolakunmi$/i.test(n||"")?"Firdaus":n;
+const configured = cfg.SUPABASE_URL && !cfg.SUPABASE_URL.includes("YOUR-PROJECT") && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_ANON_KEY.includes("YOUR_SUPABASE");
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const S = { sb:null, user:null, profile:null, space:null, partner:null, role:null, tasks:[], mode:"signin", page:"home", demo:false, loadedFor:null, channel:null };
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = { get(k,d){try{return JSON.parse(localStorage.getItem("olc."+k))??d}catch{return d}}, set(k,v){try{localStorage.setItem("olc."+k,JSON.stringify(v))}catch{}} };
+const toast = m => { const e=document.createElement("div"); e.className="toast"; e.textContent=/permission denied|schema cache|could not find the (table|function)/i.test(m)?m+" — run the latest supabase/schema.sql in Supabase.":m; $("#toast-region").append(e); setTimeout(()=>e.remove(),4200); };
+const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const _my = () => S.demo ? cfg.OWNER_NAME||"You" : S.profile?.display_name || S.user?.email?.split("@")[0] || "friend";
+const _her = () => S.partner?.display_name || (S.demo ? cfg.PARTNER_NAME : null) || (myName()===cfg.OWNER_NAME ? cfg.PARTNER_NAME : cfg.OWNER_NAME) || "Your person";
+
+const myName=()=>fixName(_my()), herName=()=>fixName(_her());
+const ring=(p,t)=>`<svg viewBox="0 0 36 36" width="42" height="42" role="img" aria-label="${p}%"><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--line)" stroke-width="3.2"/><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--blue)" stroke-width="3.2" stroke-linecap="round" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 18 18)"/><text x="18" y="21.3" text-anchor="middle" font-size="${String(t??p).length>3?7:9}" font-weight="800" fill="currentColor">${t??p+"%"}</text></svg>`;
+const NAV = [["home","⌂","Home","HOME"],["chat","💬","Chat","CHAT"],["playroom","✧","Playroom","PLAYROOM"],["conversation","☷","Conversation Room","CONVERSATION ROOM"],["surprises","✦","Little Surprises","LITTLE SURPRISES"],["challenges","✳","Challenge Board","CHALLENGE BOARD"],["thinktank","⌘","Think Tank","THINK TANK"],["capsule","◷","Time Capsule","TIME CAPSULE"],["archive","▧","Our Archive","OUR ARCHIVE"]];
+const QUESTIONS = ["What is something small that made you smile recently?","What skill would you love to become unexpectedly good at?","Which place would you revisit just to experience it again?","What is one opinion you have changed your mind about?","What does a genuinely restful day look like to you?","If you could preserve one ordinary moment, what would it be?","What is something you wish more people were curious about?","What was the best meal you ever had, and who was there?","What song instantly changes your mood?","What is a tiny habit that makes your day better?","When did you last laugh until it hurt?","What would you do with a free day and no phone?","What is something you are proud of that nobody noticed?","Which year of your life would you replay, and why?","What is one thing you want us to do together this year?"];
+const WYR = [["Travel to the past","Travel to the future"],["Always be 10 minutes early","Always be 10 minutes late"],["Live by the ocean","Live in the mountains"],["Never use social media again","Never watch a movie again"],["Be able to fly","Be able to read minds"],["Have unlimited books","Have unlimited music"],["Eat your favourite meal every day","Try a new meal every day"],["Have a rooftop garden","Have a home library"],["Know how you'll die","Know when you'll die"],["Speak every language","Play every instrument"]];
+const FORTUNES = ["A pleasant surprise is waiting for you this week.","Someone is thinking of you right now.","Small steps today become big stories later.","Your next good idea will arrive during a walk.","Kindness shared is joy doubled.","The best chapter is the one you are writing now.","Say the nice thing out loud today."];
+const ACTIVITIES = ["Send a voice note","Share a song you love","Describe your day in 3 emojis","Plan an imaginary trip","Share a photo of something blue","Teach the other a new word","Write a two-line poem","Tell a favourite childhood memory"];
+const CHALLENGES = [["Compliment Day","Give the other person three genuine compliments."],["Gratitude Duo","Each name 3 things you are grateful for today."],["Blue Hour","Share a photo of something blue you see today."],["New Word","Learn a new word and use it in a message."],["Memory Lane","Send a favourite memory from last year."]];
+const WORDS = ["MOONLIGHT","SAPPHIRE","ADVENTURE","FRIENDSHIP","LANTERN","HORIZON","MEMORY","LAUGHTER","COMPASS","BLUEBIRD","SUNSET","GARDEN","MELODY","JOURNEY","FIREFLY"];
+const SOON = { thinktank:["The Think Tank","Two minds, one mystery.","Escape rooms, detective cases, crosswords and story-building."], capsule:["The Time Capsule","A message for a future day.","Write a private letter, choose a reveal date, and have it emailed. Needs the Resend setup in the README before it can be trusted."], archive:["Our Archive","A home for things worth keeping.","Save shared moments, photos, songs, quotes and little firsts."] };
+
+/* ---------- boot ---------- */
+function init(){
+  const now=new Date(); $("#today-label").textContent=now.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+  $("#auth-names").innerHTML=`${esc(cfg.OWNER_NAME||"Barnabas")} <i>&</i><br>${esc(cfg.PARTNER_NAME||"Firdaus")}`;
+  if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{}); document.documentElement.dataset.theme=store.get("theme","dark"); document.addEventListener("click", onClick); document.addEventListener("submit", onSubmit);
+  $("#auth-form").addEventListener("submit", authSubmit);
+  $("#create-space-form").addEventListener("submit", createSpace);
+  $("#join-space-form").addEventListener("submit", joinSpace);
+  if(!configured){ toast("Supabase isn't connected yet. You can still preview the games."); return; }
+  S.sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  S.sb.auth.getSession().then(({data})=>handleSession(data.session));
+  S.sb.auth.onAuthStateChange((ev,session)=>{ if(ev==="TOKEN_REFRESHED"||ev==="INITIAL_SESSION") return; handleSession(session); });
+}
+function onClick(e){
+  const t=e.target.closest("[data-page],[data-act]"); if(!t) return;
+  if(t.dataset.page){ e.preventDefault(); return showPage(t.dataset.page); }
+  const a=t.dataset.act, v=t.dataset.v; if(a==="msg"&&e.target.closest("audio")) return;
+  if(a==="tab-signin"||a==="tab-signup") return setMode(a.slice(4));
+  const fn={ demo:startDemo, signout:signOut, menu:()=>$("#sidebar").classList.toggle("open"), game:()=>showGame(v), question:()=>{$("#daily-q").textContent=pick(QUESTIONS)}, deltask:()=>delTask(v), copy:copyCode, msg:()=>openSheet(v), chclose:closeSheet, chreply:()=>setReply(v), chedit:()=>startEdit(v), chdel:()=>delMsg(v), chpin:()=>pinMsg(v), cemoji:()=>{const i=$("#cin"); i.value+=v; i.focus()}, cemo:()=>$("#emoji").classList.toggle("hidden"), cphoto:()=>$("#cfile").click(), cmic:toggleMic, creplyx:clearReply, rename:renameMe, mode:()=>{const [g,m]=v.split("|"); showGame(g,m)}, capopen:()=>capsulePage(v), capsave:()=>capWrite(false), capseal:()=>capWrite(true), react:()=>react(v), napnew:napNew, ping:()=>ping(v), riddle:()=>riddle(+t.dataset.v), listdone:()=>listDone(v), listdel:()=>listDel(v), theme:()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("theme",t)}, delevt:()=>delEvent(v),
+    "q-next":()=>{$("#deck-q").textContent=pick(QUESTIONS)}, fortune:()=>{$("#fx").textContent="🥠 "+pick(FORTUNES)}, wheel:()=>{$("#fx").textContent="🎡 "+pick(ACTIVITIES)}, secret:()=>{$("#fx").textContent="🎁 "+pick(["Do something kind for the other person today, anonymously.","Hide a note somewhere they'll find it.","Send them your favourite photo of the two of you."])}, chal:()=>{const c=pick(CHALLENGES);$("#fx").innerHTML=`<b>${c[0]}</b><br>${c[1]}`} }[a];
+  if(fn) fn(t);
+}
+function setMode(m){ S.mode=m; $$("[data-act^=tab-]").forEach(b=>b.classList.toggle("active",b.dataset.act==="tab-"+m)); $("#display-name-wrap").classList.toggle("hidden",m!=="signup"); $("#auth-password").autocomplete=m==="signup"?"new-password":"current-password"; $("#auth-submit").textContent=m==="signup"?"Create account →":"Sign in →"; }
+function screen(which){ $("#auth-screen").classList.toggle("hidden",which!=="auth"); $("#setup-screen").classList.toggle("hidden",which!=="setup"); $("#app-shell").classList.toggle("hidden",which!=="app"); }
+function startDemo(){ S.demo=true; S.user={id:"me"}; S.tasks=store.get("demo-tasks",[]); enterApp(); toast("Preview mode: nothing is saved to an account."); }
+
+/* ---------- auth & space ---------- */
+async function authSubmit(e){
+  e.preventDefault(); if(!S.sb) return toast("Connect Supabase first (see README), or tap Preview.");
+  const email=$("#auth-email").value.trim(), password=$("#auth-password").value, btn=$("#auth-submit"); btn.disabled=true;
+  try{
+    if(S.mode==="signup"){ const {data,error}=await S.sb.auth.signUp({email,password,options:{data:{display_name:$("#display-name").value.trim()}}}); if(error) throw error;
+      if(data.session) return; toast("Account created. Check your email to confirm, then sign in."); setMode("signin"); }
+    else { const {error}=await S.sb.auth.signInWithPassword({email,password}); if(error) throw error; }
+  }catch(err){ toast(err.message||"Something went wrong."); } finally{ btn.disabled=false; }
+}
+async function handleSession(session){
+  if(!S.sb) return;
+  if(!session){ S.user=null; S.loadedFor=null; if(S.channel){S.sb.removeChannel(S.channel);S.channel=null} return screen("auth"); }
+  if(S.loadedFor===session.user.id||S.loading===session.user.id) return; S.user=session.user; S.loading=session.user.id;
+  try{ await loadSpace(); S.loadedFor=session.user.id; }catch(err){ console.error(err); toast(err.message||"Could not load your space."); } finally{ S.loading=null; }
+}
+async function loadSpace(){
+  const sb=S.sb; let {data:p,error}=await sb.from("profiles").select("*").eq("id",S.user.id).maybeSingle(); if(error) throw error;
+  if(!p){ const r=await sb.from("profiles").upsert({id:S.user.id,display_name:S.user.user_metadata?.display_name||S.user.email.split("@")[0]}).select().single(); if(r.error) throw r.error; p=r.data; }
+  S.profile=p;
+  const m=await sb.from("space_members").select("space_id,role,shared_spaces(id,name,invite_code)").eq("user_id",S.user.id).limit(1).maybeSingle(); if(m.error) throw m.error;
+  if(!m.data) return screen("setup");
+  S.space=m.data.shared_spaces; S.role=m.data.role;
+  const mem=await sb.from("space_members").select("user_id").eq("space_id",S.space.id).neq("user_id",S.user.id).maybeSingle();
+  S.partnerId=mem.data?.user_id||null; if(mem.data){ const pr=await sb.from("profiles").select("*").eq("id",mem.data.user_id).maybeSingle(); S.partner=pr.data||null; } else S.partner=null;
+  await loadTasks(); subscribe(); enterApp();
+}
+async function createSpace(e){
+  e.preventDefault(); if(!S.sb) return toast("Connect Supabase first.");
+  const {error}=await S.sb.rpc("create_shared_space",{space_name:$("#space-name").value.trim()}); if(error) return toast(error.message+" (Did you run the latest supabase/schema.sql?)");
+  S.loadedFor=null; await loadSpace(); S.loadedFor=S.user.id; toast(`Space created. Invitation code: ${S.space.invite_code}`);
+}
+async function joinSpace(e){ e.preventDefault(); const {error}=await S.sb.rpc("join_space_with_code",{invite:$("#invite-code").value.trim()}); if(error) return toast(error.message); S.loadedFor=null; await loadSpace(); S.loadedFor=S.user.id; }
+async function signOut(){ if(S.sb) await S.sb.auth.signOut(); S.demo=false; S.user=null; S.tasks=[]; S.loadedFor=null; screen("auth"); }
+function copyCode(){ navigator.clipboard?.writeText(S.space.invite_code).then(()=>toast("Invitation code copied."),()=>toast("Select the code and copy it.")); }
+
+/* ---------- tasks ---------- */
+async function loadTasks(){
+  const {data,error}=await S.sb.from("daily_tasks").select("*").eq("space_id",S.space.id).eq("task_date",today()).order("created_at");
+  if(error) return toast(error.message); S.tasks=data||[]; if(S.page==="home") renderTasks();
+}
+function subscribe(){
+  if(S.channel) S.sb.removeChannel(S.channel);
+  S.channel=S.sb.channel("space-"+S.space.id).on("postgres_changes",{event:"*",schema:"public",table:"daily_tasks",filter:`space_id=eq.${S.space.id}`},loadTasks).on("postgres_changes",{event:"*",schema:"public",table:"messages",filter:`space_id=eq.${S.space.id}`},onMsg).on("postgres_changes",{event:"INSERT",schema:"public",table:"pings",filter:`space_id=eq.${S.space.id}`},p=>{ if(p.new.sender_id!==S.user.id){ toast(`${herName()} ${p.new.msg}`); const m=p.new.msg.match(/feeling (\S+)/); if(m) $("#av-b").textContent=m[1]; } }).on("broadcast",{event:"typing"},p=>onTyping(p.payload)).subscribe();
+}
+async function addTask(e){
+  e.preventDefault(); const input=$("#task-input"), title=input.value.trim(); if(!title) return;
+  if(S.demo){ S.tasks.push({id:"d"+Date.now(),owner_id:"me",title,is_done:false,visibility:"shared"}); store.set("demo-tasks",S.tasks); input.value=""; return renderTasks(); }
+  const {error}=await S.sb.from("daily_tasks").insert({space_id:S.space.id,owner_id:S.user.id,title,task_date:today(),visibility:"shared"}); if(error) return toast(error.message); input.value=""; await loadTasks();
+}
+async function toggleTask(id,checked){
+  if(S.demo){ const t=S.tasks.find(x=>x.id===id); if(t) t.is_done=checked; store.set("demo-tasks",S.tasks); return renderTasks(); }
+  const {error}=await S.sb.from("daily_tasks").update({is_done:checked,completed_at:checked?new Date().toISOString():null}).eq("id",id).eq("owner_id",S.user.id); if(error) toast(error.message); await loadTasks();
+}
+async function delTask(id){
+  if(S.demo){ S.tasks=S.tasks.filter(x=>x.id!==id); store.set("demo-tasks",S.tasks); return renderTasks(); }
+  const {error}=await S.sb.from("daily_tasks").delete().eq("id",id).eq("owner_id",S.user.id); if(error) toast(error.message); await loadTasks();
+}
+function taskRows(list,mine){
+  if(!list.length) return `<div class="empty">${mine?"Your list is waiting for its first task.":"Their shared plans will appear here."}</div>`;
+  return list.map(t=>`<div class="task-row ${t.is_done?"done":""}"><input type="checkbox" data-task="${esc(t.id)}" ${t.is_done?"checked":""} ${mine?"":"disabled"} aria-label="${esc(t.title)}"><span class="t">${esc(t.title)}</span>${mine?`<button class="del" data-act="deltask" data-v="${esc(t.id)}" aria-label="Delete task">×</button>`:""}</div>`).join("");
+}
+function renderTasks(){
+  if(!$("#my-tasks")) return;
+  const mine=S.tasks.filter(t=>t.owner_id===S.user.id), theirs=S.tasks.filter(t=>t.owner_id!==S.user.id&&t.visibility==="shared");
+  const d=l=>l.filter(t=>t.is_done).length, pct=l=>Math.round(d(l)/l.length*100);
+  $("#my-tasks").innerHTML=taskRows(mine,true); $("#her-tasks").innerHTML=taskRows(theirs,false);
+  $("#my-prog").textContent=`${d(mine)} / ${mine.length} done`; $("#her-prog").textContent=`${d(theirs)} / ${theirs.length} done`;
+  $("#my-sum").textContent=mine.length?`${pct(mine)}% of today's list complete`:"A fresh page today.";
+  $("#her-sum").textContent=theirs.length?`${pct(theirs)}% of today's list complete`:"Cheering each other on.";
+  $("#cheer").textContent=theirs.length&&d(theirs)===theirs.length?`✦ ${herName()} finished everything. Send some love!`:theirs.length?`♡ A kind nudge to ${herName()} could make today lighter.`:"♡ Progress comes in small steps. Keep cheering each other on.";
+  $("#stat-tasks").textContent=d(S.tasks); loadStreak();
+  [["#my-ring",mine],["#her-ring",theirs]].forEach(([q,l])=>{ const e=$(q); if(e) e.innerHTML=ring(l.length?pct(l):0); });
+  if(mine.length&&d(mine)===mine.length){ if(!S.allDone){ S.allDone=1; window.OLC_FX?.confetti(); } } else S.allDone=0;
+  $$("#my-tasks input[data-task]").forEach(i=>i.addEventListener("change",()=>toggleTask(i.dataset.task,i.checked)));
+}
+
+/* ---------- pages ---------- */
+function enterApp(){
+  screen("app"); const a=myName(), b=herName();
+  $("#brand-names").textContent=`${a} & ${b}`; $("#av-a").textContent=a[0].toUpperCase(); $("#av-b").textContent=b[0].toUpperCase();
+  $("#main-nav").innerHTML=NAV.map(n=>`<button class="nav-link" data-page="${n[0]}"><span>${n[1]}</span> ${n[2]}${n[0]==="chat"?`<b class="badge" id="chat-badge" style="display:none"></b>`:""}</button>`).join("");
+  showPage("home"); updateBadge();
+}
+function showPage(p){
+  clearInterval(S.napTimer); clearInterval(S.napTick); S.page=p; $("#page-content").classList.remove("chatmode"); $("#sidebar").classList.remove("open");
+  $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p)); $("#page-label").textContent=NAV.find(n=>n[0]===p)?.[3]||"HOME";
+  const el=$("#page-content"); window.scrollTo(0,0);
+  if(p==="home"){ el.innerHTML=homeHTML(); $("#task-form").addEventListener("submit",addTask); renderTasks(); loadEvents(); loadStreak(); return; }
+  if(p==="playroom") return showGame(null);
+  if(p==="chat") return chatPage();
+  if(p==="conversation"){ el.innerHTML=head("The Conversation Room","Good questions make room for good conversations.")+`<div class="card" id="dailyq" style="margin-bottom:18px"></div><div class="card game-box"><span class="eyebrow">QUESTION DECK</span><div class="big" id="deck-q">${esc(pick(QUESTIONS))}</div><button class="btn btn-primary" data-act="q-next">Draw another ↻</button></div><div class="grid2" style="margin-top:20px"><button class="game-tile" data-act="game" data-v="wyr"><span class="ic">⚖️</span><strong>Would You Rather</strong><small>Pick a side, then compare notes.</small></button><button class="game-tile" data-act="game" data-v="truth"><span class="ic">🎭</span><strong>Truth or Skip</strong><small>Answer honestly, or use one of your 2 skips.</small></button></div><button class="game-tile" data-page="chat" style="margin-top:20px"><span class="ic">💬</span><strong>Open our Chat</strong><small>Photos, voice notes, replies and more.</small></button>`; if(!S.demo) loadDaily(); return; }
+  if(p==="surprises") return el.innerHTML=head("Little Surprises","A small detour from the ordinary.")+`<div class="card game-box"><div class="big" id="fx">Tap something below ✨</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn btn-primary" data-act="fortune">🥠 Fortune</button><button class="btn btn-outline" data-act="wheel">🎡 Activity wheel</button><button class="btn btn-outline" data-act="secret">🎁 Mystery box</button></div></div>`;
+  if(p==="challenges") return el.innerHTML=head("The Challenge Board","Small invitations to do something different.")+`<div class="card game-box"><div class="big" id="fx">Ready for a little challenge?</div><button class="btn btn-primary" data-act="chal">Give me a challenge →</button><p class="scoreline">Do it together, then tell each other how it went.</p></div>`;
+  if(p==="capsule") return capsulePage();
+  if(p==="archive") return archivePage();
+  if(p==="thinktank") return thinkPage();
+  const i=SOON[p]; el.innerHTML=head(i[0],i[1])+`<div class="coming"><div class="card"><h3>${i[0]}</h3><p class="muted">${i[2]}</p></div><div class="card"><h3>Coming next</h3><p class="muted">This module is planned for the next build. Tell me which one you want first!</p></div></div>`;
+}
+const head=(t,s)=>`<section class="welcome-row"><div><span class="eyebrow">OUR LITTLE CORNER</span><h1>${t}</h1><p class="muted">${s}</p></div></section>`;
+function homeHTML(){
+  const solo=!S.demo&&S.role==="owner"&&!S.partner;
+  const hr=new Date().getHours(), greet=hr<12?"Good morning":hr<18?"Good afternoon":"Good evening";
+  return `<section class="welcome-row"><div><span class="eyebrow">A PLACE TO LAND</span><h1>${greet}, ${esc(myName())}.</h1><p class="muted hand">A little corner for the things worth sharing.</p></div><div class="date-chip"><span>✦</span><div><small>TODAY</small><strong>${new Date().toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"})}</strong></div></div></section>
+  ${solo?`<div class="invite">Invite ${esc(herName())} with this code: <b>${esc(S.space.invite_code)}</b> <button class="text-link" data-act="copy">Copy</button></div>`:""}
+  <section class="hero-panel"><div class="hero-copy"><span class="eyebrow">YOUR SHARED SPACE</span><h2>Small moments.<br><em>Good memories.</em></h2><p>Make room for a game, a new idea, or one more thing to remember.</p><button class="btn btn-light" data-page="playroom">Open the Playroom ↗</button></div><div class="hero-art"><div class="sun"></div><div class="arch"></div><div class="star sa">✦</div><div class="star sb">✳</div></div></section>
+  <section class="section-heading"><span class="eyebrow">A LITTLE STRUCTURE</span><h2>Today's to-do list</h2><p class="muted">Your plans, your pace.</p></section>
+  <section class="grid2"><article class="card"><div class="todo-head"><div class="mark">${esc(myName()[0].toUpperCase())}</div><div><strong>${esc(myName())}</strong><small>Today's intentions</small></div><span class="ring" id="my-ring"></span><span class="pill" id="my-prog">0 / 0 done</span></div>
+  <form id="task-form" class="add-task"><input id="task-input" maxlength="180" placeholder="Add something you want to do…" required><button aria-label="Add task">+</button></form><div id="my-tasks"><div class="skel"></div><div class="skel"></div></div><div class="todo-foot" id="my-sum"></div></article>
+  <article class="card"><div class="todo-head"><div class="mark pk">${esc(herName()[0].toUpperCase())}</div><div><strong>${esc(herName())}</strong><small>Today's intentions</small></div><span class="ring" id="her-ring"></span><span class="pill" id="her-prog">0 / 0 done</span></div><div id="her-tasks"><div class="skel"></div><div class="skel"></div></div><div class="cheer" id="cheer"></div><div class="todo-foot" id="her-sum"></div></article></section>
+  <section class="grid3"><article class="fc c-blue"><span class="eyebrow">PLAY</span><h3>Playroom</h3><p>Tic-Tac-Toe, Hangman, Memory Match and more.</p><button class="text-link" data-page="playroom">Play now →</button></article>
+  <article class="fc c-vio"><span class="eyebrow">TODAY'S CONVERSATION</span><h3 id="daily-q">${esc(pick(QUESTIONS))}</h3><button class="text-link" data-act="question">Another question ↻</button></article>
+  <article class="fc c-pink"><span class="eyebrow">YOUR CORNER, SO FAR</span><h3>Little by little</h3><div class="stats"><div><strong id="stat-tasks">0</strong><small>Tasks done</small></div><div><strong>${store.get("wins",0)}</strong><small>Game wins</small></div><div><strong id="stat-streak">0</strong><small>Day streak</small></div></div></article></section>
+  <section class="card" style="margin-top:18px"><span class="eyebrow">CHECK IN</span><h3 style="margin:6px 0 12px">How are you feeling?</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${["😊","😴","🥰","😤","😢","🤩"].map(m=>`<button class="btn btn-ghost" style="width:auto;margin:0" data-act="ping" data-v="is feeling ${m} right now">${m}</button>`).join("")}<button class="btn btn-primary" data-act="ping" data-v="is thinking of you 💙">💙 Thinking of you</button></div></section>
+  <section class="card" style="margin-top:18px"><span class="eyebrow">COUNTDOWNS</span><h3 style="margin:6px 0 12px">Things we're looking forward to</h3><div id="events"><div class="skel"></div></div><form id="event-form" class="add-task" style="margin-top:12px"><input id="event-title" maxlength="80" placeholder="Event (e.g. Our trip)" required><input id="event-date" type="date" required style="max-width:160px"><button aria-label="Add event">+</button></form></section>
+  <footer class="page-footer">Made with intention ✦ Our Little Corner</footer>`;
+}
+
+/* ---------- games ---------- */
+async function showGame(g,mode){ clearInterval(S.napTimer); clearInterval(S.napTick);
+  const el=$("#page-content"); S.page="playroom"; $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page==="playroom")); $("#page-label").textContent="PLAYROOM";
+  if(g&&!S.demo&&S.sb&&S.space&&!S.partnerId) await refreshPartner();
+  if(!g){ el.innerHTML=head("The Playroom","A little friendly competition, a lot of fun.")+`<div class="grid3" style="margin-top:0">${[["ttt","⭕","Tic-Tac-Toe","Play her, or the computer"],["hangman","🔤","Hangman","Guess the word"],["memory","🃏","Memory Match","Find all the pairs"],["trivia","🧠","Brain Battle","Two players, one phone"],["word","🔎","Word Detective","Daily 5-letter word"],["nap","✍️","Name Animal Place Thing","Live, you vs her"],["truth","🎭","Truth or Skip","2 skips each"],["wyr","⚖️","Would You Rather","Pick a side"]].map(x=>`<button class="game-tile" data-act="game" data-v="${x[0]}"><span class="ic">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join("")}</div>`; return; }
+  el.innerHTML=`<button class="text-button back" data-act="game" data-v="">← All games</button><div class="card game-box" id="game"></div>`; const solo={ttt,hangman,memory,wyr,trivia,word:wordle,nap,truth:truthskip}, live={ttt:lttt,hangman:lhang,memory:lmem,wyr:lwyr,trivia:ltriv,truth:ltruth};
+  if(live[g]){ if(S.partnerId&&!S.demo&&!mode){ const w=herName(); $("#game").innerHTML=`<div class="big">How do you want to play?</div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn btn-primary" data-act="mode" data-v="${g}|live">👫 Live with ${esc(w)}</button><button class="btn btn-outline" data-act="mode" data-v="${g}|solo">${g==="ttt"?"🤖 Vs computer":"On this phone"}</button></div><p class="scoreline">Live: you each play on your own phone.</p>`; return; }
+    if(mode==="live") return live[g](); }
+  solo[g]();
+}
+const win=()=>{ store.set("wins",store.get("wins",0)+1); window.OLC_FX?.confetti(); };
+function ttt(){
+  const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]]; let b=Array(9).fill(""),over=false;
+  const winner=bd=>{for(const l of L) if(bd[l[0]]&&bd[l[0]]===bd[l[1]]&&bd[l[0]]===bd[l[2]]) return l; return null};
+  const mm=(bd,p)=>{const w=winner(bd); if(w) return bd[w[0]]==="O"?1:-1; if(bd.every(Boolean)) return 0; let best=p==="O"?-2:2;
+    bd.forEach((c,i)=>{ if(c) return; bd[i]=p; const s=mm(bd,p==="O"?"X":"O"); bd[i]=""; best=p==="O"?Math.max(best,s):Math.min(best,s); }); return best; };
+  const best=()=>{ let bs=-2,mv=-1; b.forEach((c,i)=>{ if(c) return; b[i]="O"; const s=mm(b,"X"); b[i]=""; if(s>bs){bs=s;mv=i} }); return mv; };
+  const draw=msg=>{ const w=winner(b); $("#game").innerHTML=`<span class="eyebrow">TIC-TAC-TOE</span><div class="big">${msg}</div><div class="ttt">${b.map((c,i)=>`<button class="cell ${c.toLowerCase()} ${w&&w.includes(i)?"win":""}" data-i="${i}" ${c||over?"disabled":""} aria-label="Square ${i+1}">${c}</button>`).join("")}</div><button class="btn btn-outline" id="again">New game</button><p class="scoreline">You are X (blue). The computer plays perfectly, so a draw is a good result!</p>`;
+    $("#again").onclick=ttt; $$(".cell").forEach(c=>c.onclick=()=>{ const i=+c.dataset.i; b[i]="X"; if(winner(b)){over=true;win();return draw("You won! 🎉")} if(b.every(Boolean)){over=true;return draw("A draw. Well played.")} b[best()]="O"; if(winner(b)){over=true;return draw("The computer won this one.")} if(b.every(Boolean)){over=true;return draw("A draw. Well played.")} draw("Your move."); }); };
+  draw("Your move.");
+}
+function hangman(){
+  const w=pick(WORDS); const got=new Set(); let lives=6;
+  const draw=()=>{ const done=[...w].every(c=>got.has(c)), dead=lives<=0;
+    $("#game").innerHTML=`<span class="eyebrow">HANGMAN</span><div class="word">${[...w].map(c=>got.has(c)||dead?c:"_").join(" ")}</div><div>${"💙".repeat(lives)}${"🖤".repeat(6-lives)}</div><div class="big">${done?"You got it! 🎉":dead?"Out of hearts. Try again!":"Pick a letter"}</div>
+    <div class="keys">${"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(c=>`<button class="key ${got.has(c)&&w.includes(c)?"hit":""}" data-k="${c}" ${got.has(c)||done||dead?"disabled":""}>${c}</button>`).join("")}</div><button class="btn btn-outline" id="again">New word</button>`;
+    $("#again").onclick=hangman; $$(".key").forEach(k=>k.onclick=()=>{ const c=k.dataset.k; got.add(c); if(!w.includes(c)) lives--; if([...w].every(x=>got.has(x))) win(); draw(); }); };
+  draw();
+}
+function memory(){
+  const e=["💙","⭐","🌙","🔥","🎧","🌊","🦋","🍀"]; const deck=[...e,...e].sort(()=>Math.random()-.5); let open=[],matched=new Set(),moves=0,lock=false;
+  const draw=()=>{ const done=matched.size===16;
+    $("#game").innerHTML=`<span class="eyebrow">MEMORY MATCH</span><div class="big">${done?`All matched in ${moves} moves! 🎉`:`Moves: ${moves}`}</div><div class="mem">${deck.map((c,i)=>`<button class="mc ${open.includes(i)||matched.has(i)?"open":""} ${matched.has(i)?"matched":""}" data-i="${i}" aria-label="Card ${i+1}">${open.includes(i)||matched.has(i)?c:"?"}</button>`).join("")}</div><button class="btn btn-outline" id="again">Shuffle</button>`;
+    $("#again").onclick=memory; $$(".mc").forEach(c=>c.onclick=()=>{ const i=+c.dataset.i; if(lock||open.includes(i)||matched.has(i)) return; open.push(i);
+      if(open.length===2){ moves++; if(deck[open[0]]===deck[open[1]]){ open.forEach(x=>matched.add(x)); open=[]; if(matched.size===16) win(); draw(); } else { lock=true; draw(); setTimeout(()=>{open=[];lock=false;draw()},800); } } else draw(); }); };
+  draw();
+}
+function wyr(){
+  const q=pick(WYR);
+  $("#game").innerHTML=`<span class="eyebrow">WOULD YOU RATHER</span><div class="wyr"><button data-c="0">${esc(q[0])}</button><div class="muted">or</div><button data-c="1">${esc(q[1])}</button></div><p class="scoreline" id="wyr-msg">Both pick, then tell each other why.</p><button class="btn btn-outline" id="again">Next one</button>`;
+  $("#again").onclick=wyr; $$(".wyr button").forEach(b=>b.onclick=()=>{ $("#wyr-msg").textContent=`You picked: ${q[b.dataset.c]}. Now guess what ${herName()} chose!`; });
+}
+
+/* ---------- countdowns ---------- */
+async function loadEvents(){
+  if(S.demo) S.events=store.get("demo-events",[]);
+  else { const {data,error}=await S.sb.from("events").select("*").eq("space_id",S.space.id).order("event_date"); if(error) return toast(error.message); S.events=data||[]; }
+  const el=$("#events"); if(!el) return;
+  const ms=new Date(new Date().toDateString()).getTime();
+  el.innerHTML=S.events.length?S.events.map(e=>{const d=Math.round((new Date(e.event_date+"T00:00:00")-ms)/864e5);
+    return `<div class="task-row"><span class="t"><b>${esc(e.title)}</b></span><span class="ring">${ring(d>0?Math.max(0,Math.min(100,100-d)):100,d>0?d:"🎉")}</span><span class="pill">${d>0?d+" days to go":d===0?"Today! 🎉":Math.abs(d)+" days ago"}</span><button class="del" data-act="delevt" data-v="${esc(e.id)}" aria-label="Delete event">×</button></div>`}).join(""):`<div class="empty">Add a date and the countdown begins.</div>`;
+}
+async function delEvent(id){ if(S.demo){S.events=S.events.filter(e=>e.id!==id);store.set("demo-events",S.events)} else { const {error}=await S.sb.from("events").delete().eq("id",id); if(error) toast(error.message); } loadEvents(); }
+/* ---------- forms ---------- */
+async function onSubmit(e){
+  const id=e.target.id;
+  if(id==="event-form"){ e.preventDefault(); const title=$("#event-title").value.trim(), date=$("#event-date").value;
+    if(S.demo){ S.events=[...(S.events||[]),{id:"e"+Date.now(),title,event_date:date}].sort((a,b)=>a.event_date.localeCompare(b.event_date)); store.set("demo-events",S.events); }
+    else { const {error}=await S.sb.from("events").insert({space_id:S.space.id,created_by:S.user.id,title,event_date:date}); if(error) return toast(error.message); }
+    $("#event-title").value=""; loadEvents(); }
+  if(id==="chat-form"){ e.preventDefault(); const i=$("#chat-input"), body=i.value.trim(); if(!body) return;
+    const {error}=await S.sb.from("messages").insert({space_id:S.space.id,sender_id:S.user.id,body}); if(error) return toast(error.message); i.value=""; loadChat(); }
+  if(id.startsWith("list-form-")){ e.preventDefault(); const k=id.slice(10), i=$("#"+id+" input"); const {error}=await S.sb.from("shared_lists").insert({space_id:S.space.id,created_by:S.user.id,kind:k,title:i.value.trim()}); if(error) return toast(error.message); archivePage(); }
+  if(id==="archive-form"){ e.preventDefault(); const f=$("#mem-file").files[0]; let path=null;
+    if(f){ if(f.size>5e6) return toast("Photo must be under 5 MB."); path=`${S.space.id}/${crypto.randomUUID()}.${f.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g,"")}`; const up=await S.sb.storage.from("memories").upload(path,f); if(up.error) return toast(up.error.message); }
+    const {error}=await S.sb.from("memories").insert({space_id:S.space.id,created_by:S.user.id,title:$("#mem-title").value.trim(),description:$("#mem-desc").value.trim(),image_url:path,happened_on:$("#mem-date").value||today()}); if(error) return toast(error.message); toast("Memory saved 📸"); archivePage(); }
+  if(id==="daily-form"){ e.preventDefault(); const {error}=await S.sb.from("conversation_responses").insert({space_id:S.space.id,user_id:S.user.id,question:dailyQ(),answer:$("#daily-a").value.trim(),day:today()}); if(error) return toast(error.message); loadDaily(); }
+  if(id==="capsule-form"){ e.preventDefault(); const d=new Date($("#cap-date").value+"T00:00:00");
+    const {data,error}=await S.sb.rpc("create_capsule",{capsule_title:$("#cap-title").value.trim(),reveal:d.toISOString()}); if(error) return toast(error.message); toast("Capsule created 🕰️ Now each of you writes a letter."); capsulePage(data); }
+}
+async function loadChat(){
+  const {data,error}=await S.sb.from("messages").select("*").eq("space_id",S.space.id).order("created_at",{ascending:false}).limit(50); if(error) return toast(error.message); await loadReactions();
+  const el=$("#chat"); if(!el) return;
+  el.innerHTML=(data||[]).reverse().map(m=>`<div class="bubble ${m.sender_id===S.user.id?"me":""}">${esc(m.body)}${rb("message",m.id)}</div>`).join("")||`<div class="empty">No messages yet. Say hi 💙</div>`; el.scrollTop=el.scrollHeight;
+}
+async function capsulePage(openId){
+  clearInterval(S.napTick); const el=$("#page-content");
+  if(S.demo) return el.innerHTML=head("The Time Capsule","Written together, opened together.")+`<div class="card"><span class="eyebrow">PREVIEW</span><h3>How it works</h3><p class="muted">1. One of you creates a capsule with a title and an open date.<br>2. Each of you writes a letter (drafts can be edited).<br>3. When you seal it, nobody can read it, not even you, until the open date.<br>4. On that day, both letters appear for both of you.<br><br>Capsules are saved online, so this works once you sign in with your own accounts.</p></div>`;
+  const {data:caps,error}=await S.sb.from("time_capsules").select("*").eq("space_id",S.space.id).order("reveal_at"); if(error) return toast(error.message);
+  const left=c=>{const ms=new Date(c.reveal_at)-new Date(); if(ms<=0) return "Open now 🎉"; const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4); return `${d}d ${h}h ${m}m to go`;};
+  let detail="";
+  const c=(caps||[]).find(x=>x.id===openId); S.capId=openId;
+  if(c){ const revealed=new Date(c.reveal_at)<=new Date();
+    const {data:prog}=await S.sb.rpc("capsule_progress",{cid:c.id}), mySealed=(prog||[]).some(p=>p.author_id===S.user.id), herSealed=(prog||[]).some(p=>p.author_id!==S.user.id);
+    if(revealed){ const {data:notes}=await S.sb.from("capsule_notes").select("*").eq("capsule_id",c.id);
+      detail=`<div class="card" style="margin-bottom:18px"><span class="eyebrow">OPENED · ${esc(c.title)}</span>${(notes||[]).map(n=>`<div class="card" style="margin-top:12px;background:var(--s2)"><b>${esc(n.author_id===S.user.id?myName():herName())}</b><p style="white-space:pre-wrap">${esc(n.body)}</p></div>`).join("")||`<div class="empty">Nobody sealed a letter this time.</div>`}</div>`; }
+    else if(mySealed){ detail=`<div class="card" style="margin-bottom:18px"><span class="eyebrow">${esc(c.title)} · SEALED 🔒</span><div class="big" id="cap-cd">${left(c)}</div><p class="muted">Your letter is locked. Neither of you can read anything until ${new Date(c.reveal_at).toLocaleDateString()}. ${herSealed?`${esc(herName())} has sealed hers too. 💙`:`Waiting for ${esc(herName())} to seal hers.`}</p></div>`; S.napTick=setInterval(()=>{const n=$("#cap-cd"); if(n) n.textContent=left(c)},30000); }
+    else { const {data:dr}=await S.sb.from("capsule_notes").select("body").eq("capsule_id",c.id).eq("author_id",S.user.id).maybeSingle();
+      detail=`<div class="card stack" style="margin-bottom:18px"><span class="eyebrow">${esc(c.title)} · OPENS ${new Date(c.reveal_at).toLocaleDateString()}</span><label>Your letter<textarea id="cap-body" rows="9" maxlength="12000" placeholder="Write to both of you, to the future…">${esc(dr?.body||"")}</textarea></label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-outline" data-act="capsave">Save draft</button><button class="btn btn-primary" data-act="capseal">Seal forever 🔒</button></div><p class="fine-print">Drafts can be edited. Once sealed, you will not be able to read or change it until the capsule opens. ${herSealed?`${esc(herName())} has already sealed hers.`:""}</p></div>`; } }
+  el.innerHTML=head("The Time Capsule","Written together, opened together.")+detail+`<div class="grid2"><form id="capsule-form" class="card stack"><span class="eyebrow">NEW CAPSULE</span><label>Title<input id="cap-title" required maxlength="80" placeholder="e.g. Us in one year"></label><label>Opens on<input id="cap-date" type="date" required></label><button class="btn btn-primary">Create capsule</button><p class="fine-print">Both of you write a letter. Both are revealed to both of you on the date.</p></form><div class="card"><span class="eyebrow">OUR CAPSULES</span>${(caps||[]).map(x=>`<div class="task-row"><span class="t"><b>${esc(x.title)}</b><br><small class="muted">${new Date(x.reveal_at).toLocaleDateString()} · ${left(x)}</small></span><button class="btn btn-ghost" style="width:auto;margin:0" data-act="capopen" data-v="${x.id}">Open</button></div>`).join("")||`<div class="empty">No capsules yet.</div>`}</div></div>`;
+}
+async function capWrite(seal){
+  const body=($("#cap-body")?.value||"").trim(); if(seal&&!body) return toast("Write something first.");
+  if(seal&&!confirm("Seal this letter? You will NOT be able to read or edit it until the capsule opens.")) return;
+  const {error}=await S.sb.rpc("write_capsule_note",{cid:S.capId,note:body,seal}); if(error) return toast(error.message);
+  toast(seal?"Sealed 🔒":"Draft saved."); capsulePage(S.capId);
+}
+/* ---------- more games ---------- */
+function truthskip(){
+  const Q=["What is your most embarrassing moment?","What is something you have never told anyone?","What is your biggest fear?","Who was your first crush?","What is a habit you wish you could drop?","What do you secretly love that others find odd?","What is the best compliment you ever got?","What is one thing you'd change about your past?","What is your guilty-pleasure song?","What made you smile about me this week?"];
+  const P=[myName(),herName()]; let turn=0,skips=[2,2],n=0;
+  const draw=(q)=>{ $("#game").innerHTML=`<span class="eyebrow">TRUTH OR SKIP</span><div class="big">${esc(P[turn])}, your truth:</div><div class="big" style="color:var(--sky)">${esc(q)}</div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn btn-primary" id="ans">I answered ✓</button><button class="btn btn-outline" id="skp" ${skips[turn]?"":"disabled"}>Skip (${skips[turn]} left)</button></div><p class="scoreline">${esc(P[0])}: ${skips[0]} skips left · ${esc(P[1])}: ${skips[1]} skips left · Round ${n+1}</p>`;
+    $("#ans").onclick=()=>{n++;turn=1-turn;draw(pick(Q))}; $("#skp").onclick=()=>{skips[turn]--;n++;turn=1-turn;draw(pick(Q))}; };
+  draw(pick(Q));
+}
+function trivia(){
+  const Q=[["Largest planet?",["Mars","Jupiter","Venus","Earth"],1],["How many continents?",["5","6","7","8"],2],["Capital of Nigeria?",["Lagos","Abuja","Kano","Ibadan"],1],["Chemical symbol for water?",["H2O","CO2","O2","NaCl"],0],["Fastest land animal?",["Lion","Horse","Cheetah","Leopard"],2],["How many days in a leap year?",["365","366","364","367"],1],["Which colour do blue + yellow make?",["Green","Purple","Orange","Brown"],0],["Smallest prime number?",["0","1","2","3"],2]].sort(()=>Math.random()-.5);
+  const P=[myName(),herName()]; let i=0,sc=[0,0];
+  const draw=()=>{ if(i>=Q.length){ const w=sc[0]===sc[1]?"It's a tie! 🤝":`${P[sc[0]>sc[1]?0:1]} wins! 🎉`; if(sc[0]>sc[1]) win(); $("#game").innerHTML=`<span class="eyebrow">BRAIN BATTLE</span><div class="big">${w}</div><p class="scoreline">${esc(P[0])} ${sc[0]} — ${sc[1]} ${esc(P[1])}</p><button class="btn btn-outline" id="again">Rematch</button>`; $("#again").onclick=trivia; return; }
+    const t=i%2, q=Q[i]; $("#game").innerHTML=`<span class="eyebrow">BRAIN BATTLE · ${esc(P[t])}'s turn</span><div class="big">${esc(q[0])}</div><div class="wyr">${q[1].map((o,k)=>`<button data-k="${k}">${esc(o)}</button>`).join("")}</div><p class="scoreline">${esc(P[0])} ${sc[0]} — ${sc[1]} ${esc(P[1])} · Pass the phone each turn</p>`;
+    $$(".wyr button").forEach(b=>b.onclick=()=>{ if(+b.dataset.k===q[2]) sc[t]++; i++; draw(); }); };
+  draw();
+}
+
+async function renameMe(){ if(S.demo) return toast("Sign in first."); const n=(prompt("Your display name:",myName())||"").trim().slice(0,40); if(!n) return; const {error}=await S.sb.from("profiles").update({display_name:n}).eq("id",S.user.id); if(error) return toast(error.message); S.profile.display_name=n; enterApp(); toast("Name updated ✓"); }
+async function ping(msg){ if(S.demo) return toast("Sign in to send this."); const {error}=await S.sb.from("pings").insert({space_id:S.space.id,sender_id:S.user.id,msg}); toast(error?error.message:"Sent 💙"); if(!error){ const m=msg.match(/feeling (\S+)/); if(m) $("#av-a").textContent=m[1]; } }
+async function listDone(id){ const l=S.lists.find(x=>x.id===id); await S.sb.from("shared_lists").update({is_done:!l.is_done}).eq("id",id); archivePage(); }
+async function listDel(id){ await S.sb.from("shared_lists").delete().eq("id",id).eq("created_by",S.user.id); archivePage(); }
+async function archivePage(){
+  const el=$("#page-content"); if(S.demo) return el.innerHTML=head("Our Archive","A home for things worth keeping.")+`<div class="card"><span class="eyebrow">PREVIEW</span><h3>What lives here</h3><p class="muted">Photo memories with a title, date and note · your shared bucket list · songs for each other · emoji reactions.<br><br>These are saved online, so they work once you sign in with your own accounts.</p></div>`;
+  const a=await S.sb.from("memories").select("*").eq("space_id",S.space.id).order("created_at",{ascending:false}), mem=a.data||[];
+  const paths=mem.filter(m=>m.image_url).map(m=>m.image_url);
+  if(paths.length){ const {data}=await S.sb.storage.from("memories").createSignedUrls(paths,3600); (data||[]).forEach(d=>{const m=mem.find(x=>x.image_url===d.path); if(m) m.url=d.signedUrl}); }
+  await loadReactions(); const l=await S.sb.from("shared_lists").select("*").eq("space_id",S.space.id).order("created_at"); S.lists=l.data||[];
+  const box=(k,t,ph)=>`<div class="card"><span class="eyebrow">${t}</span>${S.lists.filter(x=>x.kind===k).map(x=>`<div class="task-row ${x.is_done?"done":""}"><input type="checkbox" ${x.is_done?"checked":""} data-act="listdone" data-v="${x.id}" aria-label="Done"><span class="t">${esc(x.title)}</span>${x.created_by===S.user.id?`<button class="del" data-act="listdel" data-v="${x.id}" aria-label="Remove">×</button>`:""}</div>`).join("")||`<div class="empty">Nothing yet.</div>`}<form id="list-form-${k}" class="add-task" style="margin-top:10px"><input maxlength="120" placeholder="${ph}" required><button aria-label="Add">+</button></form></div>`;
+  el.innerHTML=head("Our Archive","A home for things worth keeping.")+`<form id="archive-form" class="card stack"><span class="eyebrow">NEW MEMORY</span><label>Title<input id="mem-title" required maxlength="80"></label><label>What happened?<input id="mem-desc" maxlength="300"></label><label>Date<input id="mem-date" type="date"></label><label>Photo (max 5 MB)<input id="mem-file" type="file" accept="image/*"></label><button class="btn btn-primary">Save memory 📸</button></form><div class="gal">${mem.map(m=>`<figure class="card">${m.url?`<img src="${esc(m.url)}" alt="${esc(m.title)}" loading="lazy">`:""}<strong>${esc(m.title)}</strong><small class="muted">${esc(m.happened_on||"")} ${esc(m.description||"")}</small>${rb("memory",m.id)}</figure>`).join("")}</div><div class="grid2" style="margin-top:18px">${box("bucket","OUR BUCKET LIST","A place or goal…")}${box("song","SONGS FOR EACH OTHER","Song – artist")}</div>`;
+}
+const RIDDLES=[["I have keys but no locks. What am I?","keyboard"],["The more you take, the more you leave behind. What am I?","footsteps"],["What has hands but cannot clap?","clock"],["What gets wetter the more it dries?","towel"],["I speak without a mouth and hear without ears. What am I?","echo"],["What can travel the world while staying in a corner?","stamp"]];
+function thinkPage(){
+  const done=store.get("riddles",{});
+  $("#page-content").innerHTML=head("The Think Tank","Two minds, one mystery. Solve these together.")+`<div class="grid2">${RIDDLES.map((r,i)=>`<div class="card"><span class="eyebrow">RIDDLE ${i+1} ${done[i]?"· SOLVED ✓":""}</span><div class="big" style="font-size:19px">${r[0]}</div><div class="add-task"><input id="r${i}" placeholder="Your answer" ${done[i]?"disabled value=\""+r[1]+"\"":""}><button data-act="riddle" data-v="${i}" aria-label="Check">✓</button></div></div>`).join("")}</div>`;
+}
+function riddle(i){ const v=$("#r"+i).value.trim().toLowerCase(); if(!v) return; if(v.includes(RIDDLES[i][1])){ const d=store.get("riddles",{}); d[i]=1; store.set("riddles",d); win(); toast("Correct! 🎉"); thinkPage(); } else toast("Not quite. Think together!"); }
+function wordle(){
+  const W=["BLUES","NIGHT","HEART","SMILE","DREAM","LIGHT","MUSIC","SWEET","PEACE","BRAVE","OCEAN","STARS","LAUGH","TRUST","DANCE","HAPPY","MAGIC","CLOUD","FLAME","GRACE"], ans=W[Math.floor(Date.now()/864e5)%W.length]; const G=[];
+  const score=g=>{ const r=Array(5).fill("a"), left=[...ans]; [...g].forEach((c,i)=>{if(c===ans[i]){r[i]="c";left[i]=null}}); [...g].forEach((c,i)=>{if(r[i]==="a"&&left.includes(c)){r[i]="p";left[left.indexOf(c)]=null}}); return r; };
+  const col={c:"background:var(--mint);color:#04060c",p:"background:var(--gold);color:#04060c",a:"background:var(--s2)"};
+  const draw=()=>{ const won=G.includes(ans), over=won||G.length>=6;
+    $("#game").innerHTML=`<span class="eyebrow">WORD DETECTIVE · TODAY'S WORD</span><div style="display:grid;gap:6px;margin:16px auto;max-width:280px">${Array.from({length:6},(_,r)=>`<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px">${Array.from({length:5},(_,c)=>{const g=G[r];return `<div style="aspect-ratio:1;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;font:800 22px var(--serif);${g?col[score(g)[c]]:""}">${g?g[c]:""}</div>`}).join("")}</div>`).join("")}</div>${over?`<div class="big">${won?"Got it! 🎉":"The word was "+ans}</div><div id="wrace" class="scoreline"></div>`:`<div class="add-task"><input id="wg" maxlength="5" placeholder="5-letter guess" autocomplete="off"><button id="wgo" aria-label="Guess">→</button></div>`}<p class="scoreline">Green = right spot · Gold = wrong spot. Same word for both of you today!</p>`;
+    if(won&&!G.won){ win(); G.won=1; } if(over&&!G.rep&&S.partnerId&&!S.demo){ G.rep=1; wordRace(G.length,won); } const b=$("#wgo"); if(b) b.onclick=()=>{ const v=$("#wg").value.trim().toUpperCase(); if(!/^[A-Z]{5}$/.test(v)) return toast("Enter exactly 5 letters."); G.push(v); draw(); }; };
+  draw();
+}
+
+const dailyQ=()=>QUESTIONS[Math.floor(Date.now()/864e5)%QUESTIONS.length];
+async function loadDaily(){
+  const el=$("#dailyq"); if(!el) return;
+  const {data,error}=await S.sb.from("conversation_responses").select("*").eq("space_id",S.space.id).eq("day",today()); if(error) return toast(error.message);
+  const mine=(data||[]).find(r=>r.user_id===S.user.id), her=(data||[]).find(r=>r.user_id!==S.user.id);
+  el.innerHTML=`<span class="eyebrow">TODAY'S QUESTION · ANSWERS REVEAL WHEN BOTH OF YOU REPLY</span><div class="big">${esc(dailyQ())}</div>`+(mine?`<div class="bubble me">${esc(mine.answer)}</div>`+(her?`<div class="bubble" style="margin-top:8px"><b>${esc(herName())}:</b> ${esc(her.answer)}</div>`:`<p class="scoreline">Waiting for ${esc(herName())} to answer… 💙</p>`):`<form id="daily-form" class="add-task"><input id="daily-a" maxlength="400" placeholder="Your answer" required><button aria-label="Submit answer">✓</button></form>`);
+}
+async function loadStreak(){
+  const el=$("#stat-streak"); if(!el||S.demo||!S.sb) return;
+  const {data}=await S.sb.from("daily_tasks").select("task_date").eq("owner_id",S.user.id).eq("is_done",true).order("task_date",{ascending:false}).limit(400);
+  const days=new Set((data||[]).map(r=>r.task_date)), f=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`; let n=0,d=new Date();
+  if(!days.has(f(d))) d.setDate(d.getDate()-1); while(days.has(f(d))){n++;d.setDate(d.getDate()-1)} el.textContent=n;
+}
+
+/* ---------- reactions ---------- */
+async function loadReactions(){ const {data}=await S.sb.from("reactions").select("*").eq("space_id",S.space.id); S.rx=data||[]; }
+const rb=(type,id)=>`<div class="rx">${["❤️","😂","👍"].map(e=>{const l=(S.rx||[]).filter(r=>r.target_id===id&&r.emoji===e), mine=l.some(r=>r.user_id===S.user.id); return `<button class="${mine?"on":""}" data-act="react" data-v="${type}|${id}|${e}" aria-label="React ${e}">${e}${l.length?" "+l.length:""}</button>`}).join("")}</div>`;
+async function react(v){
+  const [type,id,emoji]=v.split("|"), mine=(S.rx||[]).find(r=>r.target_id===id&&r.emoji===emoji&&r.user_id===S.user.id);
+  const {error}=mine?await S.sb.from("reactions").delete().eq("id",mine.id):await S.sb.from("reactions").insert({space_id:S.space.id,user_id:S.user.id,target_type:type,target_id:id,emoji});
+  if(error) return toast(error.message); type==="message"?(S.page==="chat"?(closeSheet(),loadChatPage()):loadChat()):archivePage();
+}
+/* ---------- live Name / Animal / Place / Thing ---------- */
+const CATS=["name","animal","place","thing"];
+async function napNew(){ const letter=pick([..."ABCDEFGHIJKLMNOPRSTW"]); const {error}=await S.sb.from("nap_rounds").insert({space_id:S.space.id,created_by:S.user.id,letter}); if(error) return toast(error.message); $("#game").dataset.form=""; nap(); }
+async function nap(){
+  const g=$("#game"); clearInterval(S.napTimer); clearInterval(S.napTick);
+  if(S.demo) return g.innerHTML=`<span class="eyebrow">NAME · ANIMAL · PLACE · THING</span><div class="big">Sign in so you and ${esc(herName())} can play live.</div>`;
+  const draw=async()=>{
+    const el=$("#game"); if(!el) return clearInterval(S.napTimer);
+    const {data:rs}=await S.sb.from("nap_rounds").select("*").eq("space_id",S.space.id).order("created_at",{ascending:false}).limit(1), r=rs?.[0];
+    if(!r){ el.dataset.form=""; el.innerHTML=`<span class="eyebrow">NAME · ANIMAL · PLACE · THING</span><div class="big">Ready when you are. Both of you open this game, then start.</div><button class="btn btn-primary" data-act="napnew">Start a round</button>`; return; }
+    const {data:ans}=await S.sb.from("nap_answers").select("*").eq("round_id",r.id), mine=(ans||[]).find(a=>a.user_id===S.user.id), her=(ans||[]).find(a=>a.user_id!==S.user.id);
+    if(!mine){ if(el.dataset.form===r.id) return; el.dataset.form=r.id; let t=60;
+      el.innerHTML=`<span class="eyebrow">LETTER</span><div class="word" style="font-size:64px;margin:6px 0">${r.letter}</div><div class="pill" id="napt">60s</div><form id="nap-form" class="stack" style="text-align:left;margin-top:14px">${CATS.map(c=>`<label>${c[0].toUpperCase()+c.slice(1)} starting with ${r.letter}<input id="n-${c}" maxlength="40" autocomplete="off"></label>`).join("")}<button class="btn btn-primary">Submit</button></form>`;
+      const send=async()=>{ clearInterval(S.napTick); const row={round_id:r.id,space_id:S.space.id,user_id:S.user.id}; CATS.forEach(c=>row[c]=($("#n-"+c)?.value||"").trim()); const {error}=await S.sb.from("nap_answers").insert(row); if(error&&!/duplicate/i.test(error.message)) toast(error.message); el.dataset.form=""; draw(); };
+      $("#nap-form").onsubmit=ev=>{ev.preventDefault();send()}; S.napTick=setInterval(()=>{t--; const n=$("#napt"); if(n) n.textContent=t+"s"; if(t<=0) send();},1000); return; }
+    const L=r.letter.toLowerCase(), sc=(a,b)=>CATS.reduce((n,c)=>{const v=(a[c]||"").trim().toLowerCase(); return n+(!v||v[0]!==L?0:b&&(b[c]||"").trim().toLowerCase()===v?5:10)},0);
+    const row=c=>`<tr><td>${c}</td><td>${esc(mine[c]||"–")}</td><td>${her?esc(her[c]||"–"):"…"}</td></tr>`;
+    if(her&&!el.dataset.won){ el.dataset.won=r.id; if(sc(mine,her)>sc(her,mine)) win(); }
+    el.innerHTML=`<span class="eyebrow">LETTER ${r.letter}</span><table class="nap-t"><tr><th></th><th>${esc(myName())}</th><th>${esc(herName())}</th></tr>${CATS.map(row).join("")}<tr><th>Score</th><th>${sc(mine,her)}</th><th>${her?sc(her,mine):"…"}</th></tr></table><p class="scoreline">${her?"10 points for a valid answer, 5 if you both wrote the same one.":`Waiting for ${esc(herName())} to finish… 💙`}</p><button class="btn btn-outline" data-act="napnew">New round</button>`;
+  };
+  await draw(); S.napTimer=setInterval(draw,3000);
+}
+
+/* ---------- live two-player engine (both phones share one saved game state) ---------- */
+async function refreshPartner(){ const m=await S.sb.from("space_members").select("user_id").eq("space_id",S.space.id).neq("user_id",S.user.id).maybeSingle(); if(m.data){ S.partnerId=m.data.user_id; const r=await S.sb.from("profiles").select("*").eq("id",S.partnerId).maybeSingle(); if(r.data) S.partner=r.data; } }
+const nm=id=>id===S.user.id?myName():herName();
+async function liveOpen(game,init,render){
+  clearInterval(S.napTimer); const L=S.live={game,row:null,render};
+  const get=async()=>{ const {data,error}=await S.sb.from("live_games").select("*").eq("space_id",S.space.id).eq("game",game).maybeSingle(); if(error) toast(error.message); return data; };
+  let row=await get(); if(!row){ await S.sb.from("live_games").insert({space_id:S.space.id,game,state:init(),updated_by:S.user.id}); row=await get(); }
+  if(!row) return; L.row=row; render(row.state);
+  S.napTimer=setInterval(async()=>{ if(S.live!==L) return clearInterval(S.napTimer); const r=await get(); if(r&&r.version!==L.row.version){ L.row=r; render(r.state); } },1500);
+}
+async function liveMove(fn){
+  const L=S.live; if(!L||!L.row) return; const ns=fn(JSON.parse(JSON.stringify(L.row.state))); if(!ns) return;
+  const {data,error}=await S.sb.from("live_games").update({state:ns,version:L.row.version+1,updated_by:S.user.id,updated_at:new Date().toISOString()}).eq("id",L.row.id).eq("version",L.row.version).select();
+  if(error) return toast(error.message);
+  if(data&&data[0]){ L.row=data[0]; L.render(ns); } else { const {data:r}=await S.sb.from("live_games").select("*").eq("id",L.row.id).single(); if(r){ L.row=r; L.render(r.state); } }
+}
+const TTTL=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]], tw=b=>TTTL.find(l=>b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[0]]===b[l[2]]);
+function lttt(){
+  const ids=[S.user.id,S.partnerId].sort(), mk=["X","O"], fresh=()=>({b:Array(9).fill(""),t:0,w:null,s0:0,sc:{}});
+  const render=s=>{ const w=tw(s.b), my=s.w===null&&ids[s.t]===S.user.id;
+    const msg=s.w===null?(my?"Your move":`Waiting for ${esc(nm(ids[s.t]))}…`):s.w===2?"A draw. Well played.":`${esc(nm(ids[s.w]))} won! 🎉`;
+    $("#game").innerHTML=`<span class="eyebrow">TIC-TAC-TOE · LIVE</span><div class="big">${msg}</div><div class="ttt">${s.b.map((c,i)=>`<button class="cell ${c.toLowerCase()} ${w&&w.includes(i)?"win":""}" data-i="${i}" ${c||!my?"disabled":""} aria-label="Square ${i+1}">${c}</button>`).join("")}</div>${s.w!==null?`<button class="btn btn-outline" id="again">Play again</button>`:""}<p class="scoreline">You are ${mk[ids.indexOf(S.user.id)]} · ${esc(myName())} ${s.sc[S.user.id]||0} — ${s.sc[S.partnerId]||0} ${esc(herName())}</p>`;
+    $$(".cell").forEach(c=>c.onclick=()=>liveMove(st=>{ const i=+c.dataset.i; if(st.w!==null||st.b[i]||ids[st.t]!==S.user.id) return null; st.b[i]=mk[st.t]; if(tw(st.b)){ st.w=st.t; st.sc[ids[st.t]]=(st.sc[ids[st.t]]||0)+1; } else if(st.b.every(Boolean)) st.w=2; else st.t=1-st.t; return st; }));
+    const a=$("#again"); if(a) a.onclick=()=>liveMove(st=>{ st.s0=1-st.s0; st.b=Array(9).fill(""); st.t=st.s0; st.w=null; return st; }); };
+  liveOpen("ttt",fresh,render);
+}
+function lhang(){
+  const both=[S.user.id,S.partnerId], fresh=()=>({ph:"set",word:"",setter:null,g:[],next:null});
+  const render=s=>{ const g=$("#game");
+    if(s.ph==="set"){ const can=!s.next||s.next===S.user.id;
+      g.innerHTML=`<span class="eyebrow">HANGMAN · LIVE</span>`+(can?`<div class="big">Pick a secret word for ${esc(herName())}</div><form id="hw" class="add-task"><input id="hwi" maxlength="20" placeholder="Letters only" autocomplete="off" required><button aria-label="Set word">✓</button></form>`:`<div class="big">Waiting for ${esc(herName())} to pick a word… 💙</div>`);
+      const f=$("#hw"); if(f) f.onsubmit=e=>{ e.preventDefault(); const w=$("#hwi").value.trim().toUpperCase(); if(!/^[A-Z]{3,20}$/.test(w)) return toast("Use 3 to 20 letters, no spaces."); liveMove(st=>{ if(st.ph!=="set") return null; st.word=w; st.setter=S.user.id; st.ph="play"; st.g=[]; return st; }); }; return; }
+    const wrong=s.g.filter(c=>!s.word.includes(c)).length, lives=6-wrong, won=[...s.word].every(c=>s.g.includes(c)), over=won||lives<=0, setter=s.setter===S.user.id;
+    g.innerHTML=`<span class="eyebrow">HANGMAN · LIVE</span><div class="word">${[...s.word].map(c=>s.g.includes(c)||over||setter?c:"_").join(" ")}</div><div>${"💙".repeat(Math.max(lives,0))}${"🖤".repeat(Math.min(wrong,6))}</div><div class="big">${over?(won?"Word found! 🎉":"Out of hearts!"):setter?`${esc(herName())} is guessing…`:"Pick a letter"}</div><div class="keys">${"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(c=>`<button class="key ${s.g.includes(c)&&s.word.includes(c)?"hit":""}" data-k="${c}" ${s.g.includes(c)||over||setter?"disabled":""}>${c}</button>`).join("")}</div>${over?`<button class="btn btn-outline" id="again">Swap roles</button>`:""}`;
+    $$(".key").forEach(k=>k.onclick=()=>liveMove(st=>{ const c=k.dataset.k; if(st.setter===S.user.id||st.g.includes(c)) return null; st.g.push(c); return st; }));
+    const a=$("#again"); if(a) a.onclick=()=>liveMove(st=>{ st.next=both.find(x=>x!==st.setter); st.ph="set"; st.word=""; st.setter=null; st.g=[]; return st; }); };
+  liveOpen("hangman",fresh,render);
+}
+function lmem(){
+  const E=["💙","⭐","🌙","🔥","🎧","🌊","🦋","🍀"], ids=[S.user.id,S.partnerId].sort(), fresh=()=>({deck:[...E,...E].sort(()=>Math.random()-.5),open:[],done:{},t:0,sc:{},pend:false});
+  const render=s=>{ const n=Object.keys(s.done).length, my=ids[s.t]===S.user.id&&!s.pend, a=s.sc[S.user.id]||0, b=s.sc[S.partnerId]||0;
+    $("#game").innerHTML=`<span class="eyebrow">MEMORY MATCH · LIVE</span><div class="big">${n===16?(a===b?"A tie! 🤝":`${esc(nm(a>b?S.user.id:S.partnerId))} wins! 🎉`):ids[s.t]===S.user.id?"Your turn":`${esc(nm(ids[s.t]))}'s turn`}</div><div class="mem">${s.deck.map((c,i)=>{ const sh=s.open.includes(i)||s.done[i]!==undefined; return `<button class="mc ${sh?"open":""} ${s.done[i]!==undefined?"matched":""}" data-i="${i}" aria-label="Card ${i+1}">${sh?c:"?"}</button>`; }).join("")}</div><p class="scoreline">${esc(myName())} ${a} — ${b} ${esc(herName())}</p>${n===16?`<button class="btn btn-outline" id="again">New game</button>`:""}`;
+    $$(".mc").forEach(c=>c.onclick=()=>{ if(!my) return; const i=+c.dataset.i;
+      liveMove(st=>{ if(ids[st.t]!==S.user.id||st.pend||st.open.includes(i)||st.done[i]!==undefined) return null; st.open.push(i);
+        if(st.open.length===2){ const [x,y]=st.open; if(st.deck[x]===st.deck[y]){ st.done[x]=st.done[y]=S.user.id; st.sc[S.user.id]=(st.sc[S.user.id]||0)+1; st.open=[]; } else st.pend=true; } return st; })
+      .then(()=>{ const r=S.live?.row?.state; if(r&&r.pend&&ids[r.t]===S.user.id) setTimeout(()=>liveMove(st=>{ if(!st.pend) return null; st.open=[]; st.pend=false; st.t=1-st.t; return st; }),1200); }); });
+    const a2=$("#again"); if(a2) a2.onclick=()=>liveMove(()=>fresh()); };
+  liveOpen("memory",fresh,render);
+}
+function lwyr(){
+  const fresh=()=>({q:Math.floor(Math.random()*WYR.length),p:{}});
+  const render=s=>{ const q=WYR[s.q], me=s.p[S.user.id], her=s.p[S.partnerId], both=me!==undefined&&her!==undefined;
+    $("#game").innerHTML=`<span class="eyebrow">WOULD YOU RATHER · LIVE</span><div class="wyr">${q.map((o,k)=>`<button data-k="${k}" ${me!==undefined?"disabled":""} style="${me===k?"border-color:var(--blue)":""}">${esc(o)}${both?`<br><small>${me===k?"You":""}${me===k&&her===k?" + ":""}${her===k?esc(herName()):""}</small>`:me===k?"<br><small>Your pick</small>":""}</button>`).join("")}</div><p class="scoreline">${both?(me===her?"You picked the same! 💙":"Different picks. Ask each other why!"):me!==undefined?`Waiting for ${esc(herName())}…`:"Pick one. Picks are revealed when you both choose."}</p>${both?`<button class="btn btn-outline" id="again">Next one</button>`:""}`;
+    $$(".wyr button").forEach(b=>b.onclick=()=>liveMove(st=>{ if(st.p[S.user.id]!==undefined) return null; st.p[S.user.id]=+b.dataset.k; return st; }));
+    const a=$("#again"); if(a) a.onclick=()=>liveMove(st=>{ if(st.p[S.user.id]===undefined||st.p[S.partnerId]===undefined) return null; return fresh(); }); };
+  liveOpen("wyr",fresh,render);
+}
+const TQ=[["Largest planet?",["Mars","Jupiter","Venus","Earth"],1],["How many continents?",["5","6","7","8"],2],["Capital of Nigeria?",["Lagos","Abuja","Kano","Ibadan"],1],["Chemical symbol for water?",["H2O","CO2","O2","NaCl"],0],["Fastest land animal?",["Lion","Horse","Cheetah","Leopard"],2],["Days in a leap year?",["365","366","364","367"],1],["Blue + yellow makes?",["Green","Purple","Orange","Brown"],0],["Smallest prime number?",["0","1","2","3"],2]];
+function ltriv(){
+  const fresh=()=>({o:TQ.map((_,i)=>i).sort(()=>Math.random()-.5),i:0,p:{},sc:{}});
+  const render=s=>{ const a=s.sc[S.user.id]||0, b=s.sc[S.partnerId]||0, g=$("#game");
+    if(s.i>=TQ.length){ g.innerHTML=`<span class="eyebrow">BRAIN BATTLE · LIVE</span><div class="big">${a===b?"It's a tie! 🤝":`${esc(nm(a>b?S.user.id:S.partnerId))} wins! 🎉`}</div><p class="scoreline">${esc(myName())} ${a} — ${b} ${esc(herName())}</p><button class="btn btn-outline" id="again">Rematch</button>`; $("#again").onclick=()=>liveMove(()=>fresh()); return; }
+    const q=TQ[s.o[s.i]], me=s.p[S.user.id], her=s.p[S.partnerId], both=me!==undefined&&her!==undefined;
+    g.innerHTML=`<span class="eyebrow">BRAIN BATTLE · LIVE · ${s.i+1}/${TQ.length}</span><div class="big">${esc(q[0])}</div><div class="wyr">${q[1].map((o,k)=>`<button data-k="${k}" ${me!==undefined?"disabled":""} style="${both&&q[2]===k?"border-color:var(--mint)":me===k?"border-color:var(--blue)":""}">${esc(o)}${both?`<br><small>${me===k?"You":""}${me===k&&her===k?" + ":""}${her===k?esc(herName()):""}</small>`:""}</button>`).join("")}</div><p class="scoreline">${esc(myName())} ${a} — ${b} ${esc(herName())} · ${both?"Both answered":me!==undefined?`Waiting for ${esc(herName())}…`:"Your answer stays hidden until you both reply."}</p>${both?`<button class="btn btn-outline" id="next">Next →</button>`:""}`;
+    $$(".wyr button").forEach(x=>x.onclick=()=>liveMove(st=>{ if(st.p[S.user.id]!==undefined) return null; st.p[S.user.id]=+x.dataset.k; if(st.p[S.partnerId]!==undefined) for(const id of [S.user.id,S.partnerId]) if(st.p[id]===TQ[st.o[st.i]][2]) st.sc[id]=(st.sc[id]||0)+1; return st; }));
+    const n=$("#next"); if(n) n.onclick=()=>liveMove(st=>{ if(st.p[S.user.id]===undefined||st.p[S.partnerId]===undefined) return null; st.i++; st.p={}; return st; }); };
+  liveOpen("trivia",fresh,render);
+}
+const TRQ=["What is your most embarrassing moment?","What is something you have never told anyone?","What is your biggest fear?","Who was your first crush?","What is a habit you wish you could drop?","What do you secretly love that others find odd?","What is the best compliment you ever got?","What is one thing you would change about your past?","What is your guilty-pleasure song?","What made you smile about the other person this week?"];
+function ltruth(){
+  const ids=[S.user.id,S.partnerId].sort(), fresh=()=>({t:0,q:pick(TRQ),sk:{},n:0});
+  const render=s=>{ const cur=ids[s.t], my=cur===S.user.id, left=2-(s.sk[S.user.id]||0);
+    $("#game").innerHTML=`<span class="eyebrow">TRUTH OR SKIP · LIVE</span><div class="big">${my?"Your truth:":`${esc(nm(cur))}'s truth:`}</div><div class="big" style="color:var(--sky)">${esc(s.q)}</div>${my?`<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn btn-primary" id="ans">I answered ✓</button><button class="btn btn-outline" id="skp" ${left>0?"":"disabled"}>Skip (${Math.max(left,0)} left)</button></div>`:`<p class="muted">Waiting for ${esc(nm(cur))} to answer or skip…</p>`}<p class="scoreline">${esc(myName())}: ${Math.max(2-(s.sk[S.user.id]||0),0)} skips left · ${esc(herName())}: ${Math.max(2-(s.sk[S.partnerId]||0),0)} skips left · Round ${s.n+1}</p>`;
+    const adv=skip=>liveMove(st=>{ if(ids[st.t]!==S.user.id) return null; if(skip){ if((st.sk[S.user.id]||0)>=2) return null; st.sk[S.user.id]=(st.sk[S.user.id]||0)+1; } st.t=1-st.t; st.q=pick(TRQ); st.n++; return st; });
+    const a=$("#ans"), k=$("#skp"); if(a) a.onclick=()=>adv(false); if(k) k.onclick=()=>adv(true); };
+  liveOpen("truth",fresh,render);
+}
+async function wordRace(n,won){
+  const render=s=>{ const el=$("#wrace"); if(!el) return; const r=s.day===today()?s.res:{}, f=id=>r[id]?(r[id].w?`solved in ${r[id].n}`:"did not solve it"):"hasn't finished yet"; el.innerHTML=`${esc(myName())}: ${f(S.user.id)} · ${esc(herName())}: ${f(S.partnerId)}`; };
+  await liveOpen("word",()=>({day:today(),res:{}}),render);
+  liveMove(st=>{ if(st.day!==today()){ st.day=today(); st.res={}; } st.res[S.user.id]={n,w:won}; return st; });
+}
+
+/* ---------- chat room ---------- */
+const EMOJI=["😀","😂","🥰","😍","😘","😭","🥺","😎","🤗","😴","😡","🤔","👍","👏","🙏","🔥","❤️","💙","💖","✨","🎉","🌹","🍕","☕"];
+S.cm=[]; S.urls={}; S.rx=S.rx||[];
+async function updateBadge(){ if(S.demo||!S.sb||!S.space) return; const {count}=await S.sb.from("messages").select("id",{count:"exact",head:true}).eq("space_id",S.space.id).neq("sender_id",S.user.id).is("seen_at",null).eq("deleted",false); const b=$("#chat-badge"); if(b){ b.textContent=count>9?"9+":(count||""); b.style.display=count&&S.page!=="chat"?"inline-grid":"none"; } }
+async function onMsg(){ if(S.page==="chat") await loadChatPage(); updateBadge(); }
+function onTyping(p){ if(!p||p.uid===S.user.id||S.page!=="chat") return; const e=$("#typing"); if(!e) return; e.textContent=`${herName()} is typing…`; clearTimeout(S.tyT); S.tyT=setTimeout(()=>{ const x=$("#typing"); if(x) x.textContent="Private chat"; },3000); }
+function typing(){ const n=Date.now(); if(n-(S.lastType||0)<2000) return; S.lastType=n; try{ S.channel?.send({type:"broadcast",event:"typing",payload:{uid:S.user.id}}); }catch{} }
+async function chatPage(){
+  const el=$("#page-content"); el.classList.add("chatmode");
+  if(S.demo) return el.innerHTML=`<div class="card"><span class="eyebrow">PREVIEW</span><h3>Our Chat</h3><p class="muted">Sign in with your accounts to chat with photos, voice notes, replies, pins and seen ticks.</p></div>`;
+  S.reply=null; S.edit=null; S.cm=[];
+  el.innerHTML=`<div class="chat-wrap"><div class="chat-head"><div class="avatar-pair"><span>${esc(myName()[0].toUpperCase())}</span><span>${esc(herName()[0].toUpperCase())}</span></div><div><strong>${esc(herName())}</strong><small id="typing" class="muted">Private chat</small></div></div><div id="pins" class="pins"></div><div id="msgs" class="msgs"><div class="skel"></div><div class="skel"></div></div><div id="replybar" class="replybar hidden"></div><div id="emoji" class="emoji hidden">${EMOJI.map(e=>`<button type="button" data-act="cemoji" data-v="${e}">${e}</button>`).join("")}</div><form id="chat-send" class="composer"><button type="button" class="ib" data-act="cemo" aria-label="Emoji">😊</button><input id="cin" maxlength="1000" autocomplete="off" placeholder="Message…"><button type="button" class="ib" data-act="cphoto" aria-label="Send photo">📷</button><input id="cfile" type="file" accept="image/*" hidden><button type="button" class="ib" id="cmic" data-act="cmic" aria-label="Record voice note">🎤</button><button class="ib send" aria-label="Send">➤</button></form><div id="sheet" class="sheet hidden" data-act="chclose"></div></div>`;
+  $("#chat-send").onsubmit=sendText; $("#cin").oninput=typing;
+  $("#cfile").onchange=async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; if(f.size>5e6) return toast("Photo must be under 5 MB."); await sendMedia(f,(f.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg","image","📷 Photo",f.type); };
+  await loadChatPage(true);
+}
+async function loadChatPage(bottom){
+  const {data,error}=await S.sb.from("messages").select("*").eq("space_id",S.space.id).order("created_at",{ascending:false}).limit(120); if(error) return toast(error.message);
+  S.cm=(data||[]).reverse(); await loadReactions();
+  const need=S.cm.filter(m=>m.media_path&&!m.deleted&&!S.urls[m.media_path]).map(m=>m.media_path);
+  if(need.length){ const {data:u}=await S.sb.storage.from("chat").createSignedUrls(need,3600); (u||[]).forEach(x=>{ if(x.signedUrl) S.urls[x.path]=x.signedUrl; }); }
+  S.cm.forEach(m=>{ if(m.media_path) m.url=S.urls[m.media_path]; });
+  const box=$("#msgs"); if(!box) return; const atEnd=bottom||box.scrollHeight-box.scrollTop-box.clientHeight<140;
+  box.innerHTML=renderMsgs()||`<div class="empty" style="text-align:center">No messages yet. Say hi 💙</div>`;
+  const pins=S.cm.filter(m=>m.pinned&&!m.deleted), pe=$("#pins"); if(pe) pe.innerHTML=pins.length?`📌 ${pins.length>1?pins.length+" pinned · ":""}${esc((pins[pins.length-1].kind==="text"?pins[pins.length-1].body:pins[pins.length-1].body).slice(0,70))}`:"";
+  if(atEnd) box.scrollTop=box.scrollHeight;
+  if(document.visibilityState==="visible"&&S.cm.some(m=>m.sender_id!==S.user.id&&!m.seen_at&&!m.deleted)){ await S.sb.rpc("chat_mark_seen",{sid:S.space.id}); updateBadge(); }
+}
+function dayLabel(d){ const t=new Date(), y=new Date(Date.now()-864e5), same=(a,b)=>a.toDateString()===b.toDateString(); return same(d,t)?"Today":same(d,y)?"Yesterday":d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}); }
+function renderMsgs(){
+  let last="";
+  return S.cm.map(m=>{
+    const d=new Date(m.created_at), dk=d.toDateString(), sep=dk!==last?`<div class="dsep">${esc(dayLabel(d))}</div>`:""; last=dk;
+    const mine=m.sender_id===S.user.id, t=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+    const body=m.deleted?`<i class="muted">Message deleted</i>`:m.kind==="image"?(m.url?`<img class="cimg" src="${esc(m.url)}" alt="Photo" loading="lazy">`:"📷 Photo"):m.kind==="voice"?(m.url?`<audio controls preload="none" src="${esc(m.url)}"></audio>`:"🎤 Voice note"):esc(m.body).replace(/\n/g,"<br>");
+    const rp=m.reply_to&&S.cm.find(x=>x.id===m.reply_to), quote=rp?`<div class="quote">${esc(rp.deleted?"Message deleted":rp.kind==="text"?rp.body.slice(0,80):rp.body)}</div>`:"";
+    const cnt={}; S.rx.filter(r=>r.target_id===m.id&&!m.deleted).forEach(r=>cnt[r.emoji]=(cnt[r.emoji]||0)+1);
+    const chips=Object.keys(cnt).length?`<div class="chips">${Object.entries(cnt).map(([e,n])=>`<span>${e}${n>1?" "+n:""}</span>`).join("")}</div>`:"";
+    const tick=mine&&!m.deleted?(m.seen_at?`<span class="tick seen">✓✓</span>`:`<span class="tick">✓</span>`):"";
+    return `${sep}<div class="msgrow ${mine?"me":""}"><div class="bub ${mine?"me":""}" data-act="msg" data-v="${m.id}">${m.pinned&&!m.deleted?`<span class="pinmark">📌</span>`:""}${quote}${body}<div class="meta">${m.edited_at&&!m.deleted?"edited · ":""}${t} ${tick}</div>${chips}</div></div>`;
+  }).join("");
+}
+function showBar(t){ const b=$("#replybar"); if(!b) return; b.innerHTML=`<span>${esc(t)}</span><button type="button" class="text-button" data-act="creplyx" aria-label="Cancel">✕</button>`; b.classList.remove("hidden"); }
+function clearReply(){ S.reply=null; S.edit=null; $("#replybar")?.classList.add("hidden"); const i=$("#cin"); if(i&&S.editing){ i.value=""; S.editing=false; } }
+function closeSheet(){ $("#sheet")?.classList.add("hidden"); }
+function openSheet(id){
+  const m=S.cm.find(x=>x.id===id); if(!m||m.deleted) return; const mine=m.sender_id===S.user.id, sh=$("#sheet"); if(!sh) return;
+  sh.innerHTML=`<div data-act="x"><div class="rxrow">${["❤️","😂","👍","😮","😢"].map(e=>`<button type="button" data-act="react" data-v="message|${m.id}|${e}" style="background:none;font-size:26px;padding:4px">${e}</button>`).join("")}</div><button type="button" data-act="chreply" data-v="${m.id}">↩ Reply</button><button type="button" data-act="chpin" data-v="${m.id}">${m.pinned?"📌 Unpin":"📌 Pin"}</button>${mine&&m.kind==="text"?`<button type="button" data-act="chedit" data-v="${m.id}">✎ Edit</button>`:""}${mine?`<button type="button" data-act="chdel" data-v="${m.id}">🗑 Delete</button>`:""}<button type="button" data-act="chclose">Close</button></div>`;
+  sh.classList.remove("hidden");
+}
+function setReply(id){ const m=S.cm.find(x=>x.id===id); if(!m) return; S.reply=id; S.edit=null; closeSheet(); showBar("Replying to: "+(m.kind==="text"?m.body.slice(0,60):m.body)); $("#cin")?.focus(); }
+function startEdit(id){ const m=S.cm.find(x=>x.id===id); if(!m) return; S.edit=id; S.reply=null; S.editing=true; closeSheet(); $("#cin").value=m.body; $("#cin").focus(); showBar("Editing message"); }
+async function delMsg(id){ closeSheet(); if(!confirm("Delete this message for both of you?")) return; const {error}=await S.sb.rpc("chat_delete",{mid:id}); if(error) toast(error.message); loadChatPage(); }
+async function pinMsg(id){ closeSheet(); const m=S.cm.find(x=>x.id===id); const {error}=await S.sb.rpc("chat_pin",{mid:id,pin:!m.pinned}); if(error) toast(error.message); loadChatPage(); }
+async function sendText(e){
+  e.preventDefault(); const i=$("#cin"), body=i.value.trim(); if(!body) return;
+  if(S.edit){ const id=S.edit; S.editing=false; clearReply(); i.value=""; const {error}=await S.sb.rpc("chat_edit",{mid:id,new_body:body}); if(error) toast(error.message); return loadChatPage(); }
+  i.value=""; const {error}=await S.sb.from("messages").insert({space_id:S.space.id,sender_id:S.user.id,body,reply_to:S.reply||null}); if(error){ i.value=body; return toast(error.message); }
+  clearReply(); loadChatPage(true);
+}
+async function sendMedia(file,ext,kind,label,type){
+  const path=`${S.space.id}/${crypto.randomUUID()}.${ext}`; const up=await S.sb.storage.from("chat").upload(path,file,{contentType:type||file.type}); if(up.error) return toast(up.error.message);
+  const {error}=await S.sb.from("messages").insert({space_id:S.space.id,sender_id:S.user.id,body:label,kind,media_path:path,reply_to:S.reply||null}); if(error) return toast(error.message); clearReply(); loadChatPage(true);
+}
+async function toggleMic(){
+  const b=$("#cmic"); if(S.rec){ S.rec.stop(); return; }
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true}), mt=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||"", rec=new MediaRecorder(st,mt?{mimeType:mt}:{}), chunks=[], t0=Date.now();
+    rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=async()=>{ st.getTracks().forEach(t=>t.stop()); clearTimeout(S.recT); S.rec=null; if(b){ b.textContent="🎤"; b.classList.remove("rec"); } if(Date.now()-t0<700) return toast("Too short. Hold the mic a little longer.");
+      const type=rec.mimeType||mt||"audio/webm", blob=new Blob(chunks,{type}); if(blob.size>3e6) return toast("Voice note is too long."); await sendMedia(blob,type.includes("mp4")?"m4a":"webm","voice","🎤 Voice note",type); };
+    rec.start(); S.rec=rec; b.textContent="⏹"; b.classList.add("rec"); S.recT=setTimeout(()=>{ if(rec.state==="recording") rec.stop(); },60000); toast("Recording… tap ⏹ to send.");
+  }catch(err){ toast("The microphone is blocked. Allow it in your browser settings."); }
+}
+document.addEventListener("DOMContentLoaded", init);
+})();
