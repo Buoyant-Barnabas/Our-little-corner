@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#04060c">
 <title>Our Little Corner</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700;1,600&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700;1,600&family=Caveat:wght@600;700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=12">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -19,7 +19,7 @@
     <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
     <div class="auth-brand">
       <span class="eyebrow">A PRIVATE SPACE FOR TWO</span>
-      <h1 id="auth-names">Barnabas <i>&</i><br>Jesufolakunmi</h1>
+      <h1 id="auth-names">Barnabas <i>&</i><br>Firdaus</h1>
       <p>Our Little Corner</p>
       <div class="auth-note">Games, ideas, memories and everything in between.</div>
     </div>
@@ -56,11 +56,12 @@
 
 <div id="app-shell" class="app-shell hidden">
   <aside class="sidebar" id="sidebar">
-    <a class="brand-lockup" href="#" data-page="home"><span class="brand-symbol">OLC<span>✦</span></span><span><strong>Our Little Corner</strong><small id="brand-names">Barnabas & Jesufolakunmi</small></span></a>
+    <a class="brand-lockup" href="#" data-page="home"><span class="brand-symbol">OLC<span>✦</span></span><span><strong>Our Little Corner</strong><small id="brand-names">Barnabas & Firdaus</small></span></a>
     <div class="sidebar-label">YOUR SPACE</div>
     <nav class="main-nav" id="main-nav"></nav>
     <div class="sidebar-bottom">
       <div class="presence-card"><span class="presence-dot"></span><div><strong>Just us, in here</strong><small>Private shared space</small></div></div>
+      <button class="nav-link" data-act="rename"><span>✎</span> Edit my name</button>
       <button class="nav-link" data-act="signout"><span>↪</span> Sign out</button>
     </div>
   </aside>
@@ -69,12 +70,13 @@
     <header class="topbar">
       <button class="icon-button mobile-only" data-act="menu" aria-label="Open navigation">☰</button>
       <div class="breadcrumb"><span>OUR LITTLE CORNER</span><b>/</b><strong id="page-label">HOME</strong></div>
-      <div class="topbar-right"><button class="icon-button" data-act="theme" aria-label="Switch light or dark mode" title="Light / dark">◐</button><span id="today-label"></span><div class="avatar-pair"><span id="av-a">B</span><span id="av-b">J</span></div></div>
+      <div class="topbar-right"><button class="icon-button" data-fx="accent" aria-label="Switch colour theme">🎨</button><button class="icon-button" data-fx="ambient" aria-label="Change background effect">✨</button><button class="icon-button" data-fx="sound" aria-label="Sounds on or off">🔊</button><button class="icon-button" data-act="theme" aria-label="Switch light or dark mode" title="Light / dark">◐</button><span id="today-label"></span><div class="avatar-pair"><span id="av-a">B</span><span id="av-b">J</span></div></div>
     </header>
     <div id="page-content" class="page-content"></div>
   </section>
 </div>
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=12"></script>
+<script src="fx.js?v=12"></script>
 </body>
 </html>

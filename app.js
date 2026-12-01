@@ -1,6 +1,8 @@
 /* Our Little Corner v2. Needs config.js (Supabase) for accounts; games work offline too. */
 (() => {
 const cfg = window.OLC_CONFIG || {};
+if(!cfg.PARTNER_NAME||/^jesufolakunmi$/i.test(cfg.PARTNER_NAME)) cfg.PARTNER_NAME="Firdaus";
+const fixName=n=>/^jesufolakunmi$/i.test(n||"")?"Firdaus":n;
 const configured = cfg.SUPABASE_URL && !cfg.SUPABASE_URL.includes("YOUR-PROJECT") && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_ANON_KEY.includes("YOUR_SUPABASE");
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const S = { sb:null, user:null, profile:null, space:null, partner:null, role:null, tasks:[], mode:"signin", page:"home", demo:false, loadedFor:null, channel:null };
@@ -9,10 +11,12 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const store = { get(k,d){try{return JSON.parse(localStorage.getItem("olc."+k))??d}catch{return d}}, set(k,v){try{localStorage.setItem("olc."+k,JSON.stringify(v))}catch{}} };
 const toast = m => { const e=document.createElement("div"); e.className="toast"; e.textContent=/permission denied|schema cache|could not find the (table|function)/i.test(m)?m+" — run the latest supabase/schema.sql in Supabase.":m; $("#toast-region").append(e); setTimeout(()=>e.remove(),4200); };
 const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
-const myName = () => S.demo ? cfg.OWNER_NAME||"You" : S.profile?.display_name || S.user?.email?.split("@")[0] || "friend";
-const herName = () => S.partner?.display_name || (S.demo ? cfg.PARTNER_NAME : null) || (myName()===cfg.OWNER_NAME ? cfg.PARTNER_NAME : cfg.OWNER_NAME) || "Your person";
+const _my = () => S.demo ? cfg.OWNER_NAME||"You" : S.profile?.display_name || S.user?.email?.split("@")[0] || "friend";
+const _her = () => S.partner?.display_name || (S.demo ? cfg.PARTNER_NAME : null) || (myName()===cfg.OWNER_NAME ? cfg.PARTNER_NAME : cfg.OWNER_NAME) || "Your person";
 
-const NAV = [["home","⌂","Home","HOME"],["playroom","✧","Playroom","PLAYROOM"],["conversation","☷","Conversation Room","CONVERSATION ROOM"],["surprises","✦","Little Surprises","LITTLE SURPRISES"],["challenges","✳","Challenge Board","CHALLENGE BOARD"],["thinktank","⌘","Think Tank","THINK TANK"],["capsule","◷","Time Capsule","TIME CAPSULE"],["archive","▧","Our Archive","OUR ARCHIVE"]];
+const myName=()=>fixName(_my()), herName=()=>fixName(_her());
+const ring=(p,t)=>`<svg viewBox="0 0 36 36" width="42" height="42" role="img" aria-label="${p}%"><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--line)" stroke-width="3.2"/><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--blue)" stroke-width="3.2" stroke-linecap="round" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 18 18)"/><text x="18" y="21.3" text-anchor="middle" font-size="${String(t??p).length>3?7:9}" font-weight="800" fill="currentColor">${t??p+"%"}</text></svg>`;
+const NAV = [["home","⌂","Home","HOME"],["chat","💬","Chat","CHAT"],["playroom","✧","Playroom","PLAYROOM"],["conversation","☷","Conversation Room","CONVERSATION ROOM"],["surprises","✦","Little Surprises","LITTLE SURPRISES"],["challenges","✳","Challenge Board","CHALLENGE BOARD"],["thinktank","⌘","Think Tank","THINK TANK"],["capsule","◷","Time Capsule","TIME CAPSULE"],["archive","▧","Our Archive","OUR ARCHIVE"]];
 const QUESTIONS = ["What is something small that made you smile recently?","What skill would you love to become unexpectedly good at?","Which place would you revisit just to experience it again?","What is one opinion you have changed your mind about?","What does a genuinely restful day look like to you?","If you could preserve one ordinary moment, what would it be?","What is something you wish more people were curious about?","What was the best meal you ever had, and who was there?","What song instantly changes your mood?","What is a tiny habit that makes your day better?","When did you last laugh until it hurt?","What would you do with a free day and no phone?","What is something you are proud of that nobody noticed?","Which year of your life would you replay, and why?","What is one thing you want us to do together this year?"];
 const WYR = [["Travel to the past","Travel to the future"],["Always be 10 minutes early","Always be 10 minutes late"],["Live by the ocean","Live in the mountains"],["Never use social media again","Never watch a movie again"],["Be able to fly","Be able to read minds"],["Have unlimited books","Have unlimited music"],["Eat your favourite meal every day","Try a new meal every day"],["Have a rooftop garden","Have a home library"],["Know how you'll die","Know when you'll die"],["Speak every language","Play every instrument"]];
 const FORTUNES = ["A pleasant surprise is waiting for you this week.","Someone is thinking of you right now.","Small steps today become big stories later.","Your next good idea will arrive during a walk.","Kindness shared is joy doubled.","The best chapter is the one you are writing now.","Say the nice thing out loud today."];
@@ -24,7 +28,7 @@ const SOON = { thinktank:["The Think Tank","Two minds, one mystery.","Escape roo
 /* ---------- boot ---------- */
 function init(){
   const now=new Date(); $("#today-label").textContent=now.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
-  $("#auth-names").innerHTML=`${esc(cfg.OWNER_NAME||"Barnabas")} <i>&</i><br>${esc(cfg.PARTNER_NAME||"Jesufolakunmi")}`;
+  $("#auth-names").innerHTML=`${esc(cfg.OWNER_NAME||"Barnabas")} <i>&</i><br>${esc(cfg.PARTNER_NAME||"Firdaus")}`;
   if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{}); document.documentElement.dataset.theme=store.get("theme","dark"); document.addEventListener("click", onClick); document.addEventListener("submit", onSubmit);
   $("#auth-form").addEventListener("submit", authSubmit);
   $("#create-space-form").addEventListener("submit", createSpace);
@@ -37,9 +41,9 @@ function init(){
 function onClick(e){
   const t=e.target.closest("[data-page],[data-act]"); if(!t) return;
   if(t.dataset.page){ e.preventDefault(); return showPage(t.dataset.page); }
-  const a=t.dataset.act, v=t.dataset.v;
+  const a=t.dataset.act, v=t.dataset.v; if(a==="msg"&&e.target.closest("audio")) return;
   if(a==="tab-signin"||a==="tab-signup") return setMode(a.slice(4));
-  const fn={ demo:startDemo, signout:signOut, menu:()=>$("#sidebar").classList.toggle("open"), game:()=>showGame(v), question:()=>{$("#daily-q").textContent=pick(QUESTIONS)}, deltask:()=>delTask(v), copy:copyCode, mode:()=>{const [g,m]=v.split("|"); showGame(g,m)}, capopen:()=>capsulePage(v), capsave:()=>capWrite(false), capseal:()=>capWrite(true), react:()=>react(v), napnew:napNew, ping:()=>ping(v), riddle:()=>riddle(+t.dataset.v), listdone:()=>listDone(v), listdel:()=>listDel(v), theme:()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("theme",t)}, delevt:()=>delEvent(v),
+  const fn={ demo:startDemo, signout:signOut, menu:()=>$("#sidebar").classList.toggle("open"), game:()=>showGame(v), question:()=>{$("#daily-q").textContent=pick(QUESTIONS)}, deltask:()=>delTask(v), copy:copyCode, msg:()=>openSheet(v), chclose:closeSheet, chreply:()=>setReply(v), chedit:()=>startEdit(v), chdel:()=>delMsg(v), chpin:()=>pinMsg(v), cemoji:()=>{const i=$("#cin"); i.value+=v; i.focus()}, cemo:()=>$("#emoji").classList.toggle("hidden"), cphoto:()=>$("#cfile").click(), cmic:toggleMic, creplyx:clearReply, rename:renameMe, mode:()=>{const [g,m]=v.split("|"); showGame(g,m)}, capopen:()=>capsulePage(v), capsave:()=>capWrite(false), capseal:()=>capWrite(true), react:()=>react(v), napnew:napNew, ping:()=>ping(v), riddle:()=>riddle(+t.dataset.v), listdone:()=>listDone(v), listdel:()=>listDel(v), theme:()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("theme",t)}, delevt:()=>delEvent(v),
     "q-next":()=>{$("#deck-q").textContent=pick(QUESTIONS)}, fortune:()=>{$("#fx").textContent="🥠 "+pick(FORTUNES)}, wheel:()=>{$("#fx").textContent="🎡 "+pick(ACTIVITIES)}, secret:()=>{$("#fx").textContent="🎁 "+pick(["Do something kind for the other person today, anonymously.","Hide a note somewhere they'll find it.","Send them your favourite photo of the two of you."])}, chal:()=>{const c=pick(CHALLENGES);$("#fx").innerHTML=`<b>${c[0]}</b><br>${c[1]}`} }[a];
   if(fn) fn(t);
 }
@@ -90,7 +94,7 @@ async function loadTasks(){
 }
 function subscribe(){
   if(S.channel) S.sb.removeChannel(S.channel);
-  S.channel=S.sb.channel("space-"+S.space.id).on("postgres_changes",{event:"*",schema:"public",table:"daily_tasks",filter:`space_id=eq.${S.space.id}`},loadTasks).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:`space_id=eq.${S.space.id}`},()=>{if(S.page==="conversation")loadChat()}).on("postgres_changes",{event:"INSERT",schema:"public",table:"pings",filter:`space_id=eq.${S.space.id}`},p=>{if(p.new.sender_id!==S.user.id)toast(`${herName()} ${p.new.msg}`)}).subscribe();
+  S.channel=S.sb.channel("space-"+S.space.id).on("postgres_changes",{event:"*",schema:"public",table:"daily_tasks",filter:`space_id=eq.${S.space.id}`},loadTasks).on("postgres_changes",{event:"*",schema:"public",table:"messages",filter:`space_id=eq.${S.space.id}`},onMsg).on("postgres_changes",{event:"INSERT",schema:"public",table:"pings",filter:`space_id=eq.${S.space.id}`},p=>{ if(p.new.sender_id!==S.user.id){ toast(`${herName()} ${p.new.msg}`); const m=p.new.msg.match(/feeling (\S+)/); if(m) $("#av-b").textContent=m[1]; } }).on("broadcast",{event:"typing"},p=>onTyping(p.payload)).subscribe();
 }
 async function addTask(e){
   e.preventDefault(); const input=$("#task-input"), title=input.value.trim(); if(!title) return;
@@ -119,6 +123,8 @@ function renderTasks(){
   $("#her-sum").textContent=theirs.length?`${pct(theirs)}% of today's list complete`:"Cheering each other on.";
   $("#cheer").textContent=theirs.length&&d(theirs)===theirs.length?`✦ ${herName()} finished everything. Send some love!`:theirs.length?`♡ A kind nudge to ${herName()} could make today lighter.`:"♡ Progress comes in small steps. Keep cheering each other on.";
   $("#stat-tasks").textContent=d(S.tasks); loadStreak();
+  [["#my-ring",mine],["#her-ring",theirs]].forEach(([q,l])=>{ const e=$(q); if(e) e.innerHTML=ring(l.length?pct(l):0); });
+  if(mine.length&&d(mine)===mine.length){ if(!S.allDone){ S.allDone=1; window.OLC_FX?.confetti(); } } else S.allDone=0;
   $$("#my-tasks input[data-task]").forEach(i=>i.addEventListener("change",()=>toggleTask(i.dataset.task,i.checked)));
 }
 
@@ -126,16 +132,17 @@ function renderTasks(){
 function enterApp(){
   screen("app"); const a=myName(), b=herName();
   $("#brand-names").textContent=`${a} & ${b}`; $("#av-a").textContent=a[0].toUpperCase(); $("#av-b").textContent=b[0].toUpperCase();
-  $("#main-nav").innerHTML=NAV.map(n=>`<button class="nav-link" data-page="${n[0]}"><span>${n[1]}</span> ${n[2]}</button>`).join("");
-  showPage("home");
+  $("#main-nav").innerHTML=NAV.map(n=>`<button class="nav-link" data-page="${n[0]}"><span>${n[1]}</span> ${n[2]}${n[0]==="chat"?`<b class="badge" id="chat-badge" style="display:none"></b>`:""}</button>`).join("");
+  showPage("home"); updateBadge();
 }
 function showPage(p){
-  clearInterval(S.napTimer); clearInterval(S.napTick); S.page=p; $("#sidebar").classList.remove("open");
+  clearInterval(S.napTimer); clearInterval(S.napTick); S.page=p; $("#page-content").classList.remove("chatmode"); $("#sidebar").classList.remove("open");
   $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p)); $("#page-label").textContent=NAV.find(n=>n[0]===p)?.[3]||"HOME";
   const el=$("#page-content"); window.scrollTo(0,0);
   if(p==="home"){ el.innerHTML=homeHTML(); $("#task-form").addEventListener("submit",addTask); renderTasks(); loadEvents(); loadStreak(); return; }
   if(p==="playroom") return showGame(null);
-  if(p==="conversation"){ el.innerHTML=head("The Conversation Room","Good questions make room for good conversations.")+`<div class="card" id="dailyq" style="margin-bottom:18px"></div><div class="card game-box"><span class="eyebrow">QUESTION DECK</span><div class="big" id="deck-q">${esc(pick(QUESTIONS))}</div><button class="btn btn-primary" data-act="q-next">Draw another ↻</button></div><div class="grid2" style="margin-top:20px"><button class="game-tile" data-act="game" data-v="wyr"><span class="ic">⚖️</span><strong>Would You Rather</strong><small>Pick a side, then compare notes.</small></button><button class="game-tile" data-act="game" data-v="truth"><span class="ic">🎭</span><strong>Truth or Skip</strong><small>Answer honestly, or use one of your 2 skips.</small></button></div><div class="card" style="margin-top:20px"><span class="eyebrow">OUR CHAT</span><div id="chat" class="chat"></div><form id="chat-form" class="add-task"><input id="chat-input" maxlength="500" placeholder="Say something nice…" required><button aria-label="Send">➤</button></form></div>`; if(!S.demo){ loadChat(); loadDaily(); } else $("#chat").innerHTML=`<div class="empty">Sign in to chat with each other.</div>`; return; }
+  if(p==="chat") return chatPage();
+  if(p==="conversation"){ el.innerHTML=head("The Conversation Room","Good questions make room for good conversations.")+`<div class="card" id="dailyq" style="margin-bottom:18px"></div><div class="card game-box"><span class="eyebrow">QUESTION DECK</span><div class="big" id="deck-q">${esc(pick(QUESTIONS))}</div><button class="btn btn-primary" data-act="q-next">Draw another ↻</button></div><div class="grid2" style="margin-top:20px"><button class="game-tile" data-act="game" data-v="wyr"><span class="ic">⚖️</span><strong>Would You Rather</strong><small>Pick a side, then compare notes.</small></button><button class="game-tile" data-act="game" data-v="truth"><span class="ic">🎭</span><strong>Truth or Skip</strong><small>Answer honestly, or use one of your 2 skips.</small></button></div><button class="game-tile" data-page="chat" style="margin-top:20px"><span class="ic">💬</span><strong>Open our Chat</strong><small>Photos, voice notes, replies and more.</small></button>`; if(!S.demo) loadDaily(); return; }
   if(p==="surprises") return el.innerHTML=head("Little Surprises","A small detour from the ordinary.")+`<div class="card game-box"><div class="big" id="fx">Tap something below ✨</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn btn-primary" data-act="fortune">🥠 Fortune</button><button class="btn btn-outline" data-act="wheel">🎡 Activity wheel</button><button class="btn btn-outline" data-act="secret">🎁 Mystery box</button></div></div>`;
   if(p==="challenges") return el.innerHTML=head("The Challenge Board","Small invitations to do something different.")+`<div class="card game-box"><div class="big" id="fx">Ready for a little challenge?</div><button class="btn btn-primary" data-act="chal">Give me a challenge →</button><p class="scoreline">Do it together, then tell each other how it went.</p></div>`;
   if(p==="capsule") return capsulePage();
@@ -147,18 +154,18 @@ const head=(t,s)=>`<section class="welcome-row"><div><span class="eyebrow">OUR L
 function homeHTML(){
   const solo=!S.demo&&S.role==="owner"&&!S.partner;
   const hr=new Date().getHours(), greet=hr<12?"Good morning":hr<18?"Good afternoon":"Good evening";
-  return `<section class="welcome-row"><div><span class="eyebrow">A PLACE TO LAND</span><h1>${greet}, ${esc(myName())}.</h1><p class="muted">A little corner for the things worth sharing.</p></div><div class="date-chip"><span>✦</span><div><small>TODAY</small><strong>${new Date().toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"})}</strong></div></div></section>
+  return `<section class="welcome-row"><div><span class="eyebrow">A PLACE TO LAND</span><h1>${greet}, ${esc(myName())}.</h1><p class="muted hand">A little corner for the things worth sharing.</p></div><div class="date-chip"><span>✦</span><div><small>TODAY</small><strong>${new Date().toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"})}</strong></div></div></section>
   ${solo?`<div class="invite">Invite ${esc(herName())} with this code: <b>${esc(S.space.invite_code)}</b> <button class="text-link" data-act="copy">Copy</button></div>`:""}
   <section class="hero-panel"><div class="hero-copy"><span class="eyebrow">YOUR SHARED SPACE</span><h2>Small moments.<br><em>Good memories.</em></h2><p>Make room for a game, a new idea, or one more thing to remember.</p><button class="btn btn-light" data-page="playroom">Open the Playroom ↗</button></div><div class="hero-art"><div class="sun"></div><div class="arch"></div><div class="star sa">✦</div><div class="star sb">✳</div></div></section>
   <section class="section-heading"><span class="eyebrow">A LITTLE STRUCTURE</span><h2>Today's to-do list</h2><p class="muted">Your plans, your pace.</p></section>
-  <section class="grid2"><article class="card"><div class="todo-head"><div class="mark">${esc(myName()[0].toUpperCase())}</div><div><strong>${esc(myName())}</strong><small>Today's intentions</small></div><span class="pill" id="my-prog">0 / 0 done</span></div>
-  <form id="task-form" class="add-task"><input id="task-input" maxlength="180" placeholder="Add something you want to do…" required><button aria-label="Add task">+</button></form><div id="my-tasks"></div><div class="todo-foot" id="my-sum"></div></article>
-  <article class="card"><div class="todo-head"><div class="mark pk">${esc(herName()[0].toUpperCase())}</div><div><strong>${esc(herName())}</strong><small>Today's intentions</small></div><span class="pill" id="her-prog">0 / 0 done</span></div><div id="her-tasks"></div><div class="cheer" id="cheer"></div><div class="todo-foot" id="her-sum"></div></article></section>
+  <section class="grid2"><article class="card"><div class="todo-head"><div class="mark">${esc(myName()[0].toUpperCase())}</div><div><strong>${esc(myName())}</strong><small>Today's intentions</small></div><span class="ring" id="my-ring"></span><span class="pill" id="my-prog">0 / 0 done</span></div>
+  <form id="task-form" class="add-task"><input id="task-input" maxlength="180" placeholder="Add something you want to do…" required><button aria-label="Add task">+</button></form><div id="my-tasks"><div class="skel"></div><div class="skel"></div></div><div class="todo-foot" id="my-sum"></div></article>
+  <article class="card"><div class="todo-head"><div class="mark pk">${esc(herName()[0].toUpperCase())}</div><div><strong>${esc(herName())}</strong><small>Today's intentions</small></div><span class="ring" id="her-ring"></span><span class="pill" id="her-prog">0 / 0 done</span></div><div id="her-tasks"><div class="skel"></div><div class="skel"></div></div><div class="cheer" id="cheer"></div><div class="todo-foot" id="her-sum"></div></article></section>
   <section class="grid3"><article class="fc c-blue"><span class="eyebrow">PLAY</span><h3>Playroom</h3><p>Tic-Tac-Toe, Hangman, Memory Match and more.</p><button class="text-link" data-page="playroom">Play now →</button></article>
   <article class="fc c-vio"><span class="eyebrow">TODAY'S CONVERSATION</span><h3 id="daily-q">${esc(pick(QUESTIONS))}</h3><button class="text-link" data-act="question">Another question ↻</button></article>
   <article class="fc c-pink"><span class="eyebrow">YOUR CORNER, SO FAR</span><h3>Little by little</h3><div class="stats"><div><strong id="stat-tasks">0</strong><small>Tasks done</small></div><div><strong>${store.get("wins",0)}</strong><small>Game wins</small></div><div><strong id="stat-streak">0</strong><small>Day streak</small></div></div></article></section>
   <section class="card" style="margin-top:18px"><span class="eyebrow">CHECK IN</span><h3 style="margin:6px 0 12px">How are you feeling?</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${["😊","😴","🥰","😤","😢","🤩"].map(m=>`<button class="btn btn-ghost" style="width:auto;margin:0" data-act="ping" data-v="is feeling ${m} right now">${m}</button>`).join("")}<button class="btn btn-primary" data-act="ping" data-v="is thinking of you 💙">💙 Thinking of you</button></div></section>
-  <section class="card" style="margin-top:18px"><span class="eyebrow">COUNTDOWNS</span><h3 style="margin:6px 0 12px">Things we're looking forward to</h3><div id="events"></div><form id="event-form" class="add-task" style="margin-top:12px"><input id="event-title" maxlength="80" placeholder="Event (e.g. Our trip)" required><input id="event-date" type="date" required style="max-width:160px"><button aria-label="Add event">+</button></form></section>
+  <section class="card" style="margin-top:18px"><span class="eyebrow">COUNTDOWNS</span><h3 style="margin:6px 0 12px">Things we're looking forward to</h3><div id="events"><div class="skel"></div></div><form id="event-form" class="add-task" style="margin-top:12px"><input id="event-title" maxlength="80" placeholder="Event (e.g. Our trip)" required><input id="event-date" type="date" required style="max-width:160px"><button aria-label="Add event">+</button></form></section>
   <footer class="page-footer">Made with intention ✦ Our Little Corner</footer>`;
 }
 
@@ -172,7 +179,7 @@ async function showGame(g,mode){ clearInterval(S.napTimer); clearInterval(S.napT
     if(mode==="live") return live[g](); }
   solo[g]();
 }
-const win=()=>store.set("wins",store.get("wins",0)+1);
+const win=()=>{ store.set("wins",store.get("wins",0)+1); window.OLC_FX?.confetti(); };
 function ttt(){
   const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]]; let b=Array(9).fill(""),over=false;
   const winner=bd=>{for(const l of L) if(bd[l[0]]&&bd[l[0]]===bd[l[1]]&&bd[l[0]]===bd[l[2]]) return l; return null};
@@ -212,7 +219,7 @@ async function loadEvents(){
   const el=$("#events"); if(!el) return;
   const ms=new Date(new Date().toDateString()).getTime();
   el.innerHTML=S.events.length?S.events.map(e=>{const d=Math.round((new Date(e.event_date+"T00:00:00")-ms)/864e5);
-    return `<div class="task-row"><span class="t"><b>${esc(e.title)}</b></span><span class="pill">${d>0?d+" days to go":d===0?"Today! 🎉":Math.abs(d)+" days ago"}</span><button class="del" data-act="delevt" data-v="${esc(e.id)}" aria-label="Delete event">×</button></div>`}).join(""):`<div class="empty">Add a date and the countdown begins.</div>`;
+    return `<div class="task-row"><span class="t"><b>${esc(e.title)}</b></span><span class="ring">${ring(d>0?Math.max(0,Math.min(100,100-d)):100,d>0?d:"🎉")}</span><span class="pill">${d>0?d+" days to go":d===0?"Today! 🎉":Math.abs(d)+" days ago"}</span><button class="del" data-act="delevt" data-v="${esc(e.id)}" aria-label="Delete event">×</button></div>`}).join(""):`<div class="empty">Add a date and the countdown begins.</div>`;
 }
 async function delEvent(id){ if(S.demo){S.events=S.events.filter(e=>e.id!==id);store.set("demo-events",S.events)} else { const {error}=await S.sb.from("events").delete().eq("id",id); if(error) toast(error.message); } loadEvents(); }
 /* ---------- forms ---------- */
@@ -276,7 +283,8 @@ function trivia(){
   draw();
 }
 
-async function ping(msg){ if(S.demo) return toast("Sign in to send this."); const {error}=await S.sb.from("pings").insert({space_id:S.space.id,sender_id:S.user.id,msg}); toast(error?error.message:"Sent 💙"); }
+async function renameMe(){ if(S.demo) return toast("Sign in first."); const n=(prompt("Your display name:",myName())||"").trim().slice(0,40); if(!n) return; const {error}=await S.sb.from("profiles").update({display_name:n}).eq("id",S.user.id); if(error) return toast(error.message); S.profile.display_name=n; enterApp(); toast("Name updated ✓"); }
+async function ping(msg){ if(S.demo) return toast("Sign in to send this."); const {error}=await S.sb.from("pings").insert({space_id:S.space.id,sender_id:S.user.id,msg}); toast(error?error.message:"Sent 💙"); if(!error){ const m=msg.match(/feeling (\S+)/); if(m) $("#av-a").textContent=m[1]; } }
 async function listDone(id){ const l=S.lists.find(x=>x.id===id); await S.sb.from("shared_lists").update({is_done:!l.is_done}).eq("id",id); archivePage(); }
 async function listDel(id){ await S.sb.from("shared_lists").delete().eq("id",id).eq("created_by",S.user.id); archivePage(); }
 async function archivePage(){
@@ -324,7 +332,7 @@ const rb=(type,id)=>`<div class="rx">${["❤️","😂","👍"].map(e=>{const l=
 async function react(v){
   const [type,id,emoji]=v.split("|"), mine=(S.rx||[]).find(r=>r.target_id===id&&r.emoji===emoji&&r.user_id===S.user.id);
   const {error}=mine?await S.sb.from("reactions").delete().eq("id",mine.id):await S.sb.from("reactions").insert({space_id:S.space.id,user_id:S.user.id,target_type:type,target_id:id,emoji});
-  if(error) return toast(error.message); type==="message"?loadChat():archivePage();
+  if(error) return toast(error.message); type==="message"?(S.page==="chat"?(closeSheet(),loadChatPage()):loadChat()):archivePage();
 }
 /* ---------- live Name / Animal / Place / Thing ---------- */
 const CATS=["name","animal","place","thing"];
@@ -430,6 +438,81 @@ async function wordRace(n,won){
   const render=s=>{ const el=$("#wrace"); if(!el) return; const r=s.day===today()?s.res:{}, f=id=>r[id]?(r[id].w?`solved in ${r[id].n}`:"did not solve it"):"hasn't finished yet"; el.innerHTML=`${esc(myName())}: ${f(S.user.id)} · ${esc(herName())}: ${f(S.partnerId)}`; };
   await liveOpen("word",()=>({day:today(),res:{}}),render);
   liveMove(st=>{ if(st.day!==today()){ st.day=today(); st.res={}; } st.res[S.user.id]={n,w:won}; return st; });
+}
+
+/* ---------- chat room ---------- */
+const EMOJI=["😀","😂","🥰","😍","😘","😭","🥺","😎","🤗","😴","😡","🤔","👍","👏","🙏","🔥","❤️","💙","💖","✨","🎉","🌹","🍕","☕"];
+S.cm=[]; S.urls={}; S.rx=S.rx||[];
+async function updateBadge(){ if(S.demo||!S.sb||!S.space) return; const {count}=await S.sb.from("messages").select("id",{count:"exact",head:true}).eq("space_id",S.space.id).neq("sender_id",S.user.id).is("seen_at",null).eq("deleted",false); const b=$("#chat-badge"); if(b){ b.textContent=count>9?"9+":(count||""); b.style.display=count&&S.page!=="chat"?"inline-grid":"none"; } }
+async function onMsg(){ if(S.page==="chat") await loadChatPage(); updateBadge(); }
+function onTyping(p){ if(!p||p.uid===S.user.id||S.page!=="chat") return; const e=$("#typing"); if(!e) return; e.textContent=`${herName()} is typing…`; clearTimeout(S.tyT); S.tyT=setTimeout(()=>{ const x=$("#typing"); if(x) x.textContent="Private chat"; },3000); }
+function typing(){ const n=Date.now(); if(n-(S.lastType||0)<2000) return; S.lastType=n; try{ S.channel?.send({type:"broadcast",event:"typing",payload:{uid:S.user.id}}); }catch{} }
+async function chatPage(){
+  const el=$("#page-content"); el.classList.add("chatmode");
+  if(S.demo) return el.innerHTML=`<div class="card"><span class="eyebrow">PREVIEW</span><h3>Our Chat</h3><p class="muted">Sign in with your accounts to chat with photos, voice notes, replies, pins and seen ticks.</p></div>`;
+  S.reply=null; S.edit=null; S.cm=[];
+  el.innerHTML=`<div class="chat-wrap"><div class="chat-head"><div class="avatar-pair"><span>${esc(myName()[0].toUpperCase())}</span><span>${esc(herName()[0].toUpperCase())}</span></div><div><strong>${esc(herName())}</strong><small id="typing" class="muted">Private chat</small></div></div><div id="pins" class="pins"></div><div id="msgs" class="msgs"><div class="skel"></div><div class="skel"></div></div><div id="replybar" class="replybar hidden"></div><div id="emoji" class="emoji hidden">${EMOJI.map(e=>`<button type="button" data-act="cemoji" data-v="${e}">${e}</button>`).join("")}</div><form id="chat-send" class="composer"><button type="button" class="ib" data-act="cemo" aria-label="Emoji">😊</button><input id="cin" maxlength="1000" autocomplete="off" placeholder="Message…"><button type="button" class="ib" data-act="cphoto" aria-label="Send photo">📷</button><input id="cfile" type="file" accept="image/*" hidden><button type="button" class="ib" id="cmic" data-act="cmic" aria-label="Record voice note">🎤</button><button class="ib send" aria-label="Send">➤</button></form><div id="sheet" class="sheet hidden" data-act="chclose"></div></div>`;
+  $("#chat-send").onsubmit=sendText; $("#cin").oninput=typing;
+  $("#cfile").onchange=async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; if(f.size>5e6) return toast("Photo must be under 5 MB."); await sendMedia(f,(f.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg","image","📷 Photo",f.type); };
+  await loadChatPage(true);
+}
+async function loadChatPage(bottom){
+  const {data,error}=await S.sb.from("messages").select("*").eq("space_id",S.space.id).order("created_at",{ascending:false}).limit(120); if(error) return toast(error.message);
+  S.cm=(data||[]).reverse(); await loadReactions();
+  const need=S.cm.filter(m=>m.media_path&&!m.deleted&&!S.urls[m.media_path]).map(m=>m.media_path);
+  if(need.length){ const {data:u}=await S.sb.storage.from("chat").createSignedUrls(need,3600); (u||[]).forEach(x=>{ if(x.signedUrl) S.urls[x.path]=x.signedUrl; }); }
+  S.cm.forEach(m=>{ if(m.media_path) m.url=S.urls[m.media_path]; });
+  const box=$("#msgs"); if(!box) return; const atEnd=bottom||box.scrollHeight-box.scrollTop-box.clientHeight<140;
+  box.innerHTML=renderMsgs()||`<div class="empty" style="text-align:center">No messages yet. Say hi 💙</div>`;
+  const pins=S.cm.filter(m=>m.pinned&&!m.deleted), pe=$("#pins"); if(pe) pe.innerHTML=pins.length?`📌 ${pins.length>1?pins.length+" pinned · ":""}${esc((pins[pins.length-1].kind==="text"?pins[pins.length-1].body:pins[pins.length-1].body).slice(0,70))}`:"";
+  if(atEnd) box.scrollTop=box.scrollHeight;
+  if(document.visibilityState==="visible"&&S.cm.some(m=>m.sender_id!==S.user.id&&!m.seen_at&&!m.deleted)){ await S.sb.rpc("chat_mark_seen",{sid:S.space.id}); updateBadge(); }
+}
+function dayLabel(d){ const t=new Date(), y=new Date(Date.now()-864e5), same=(a,b)=>a.toDateString()===b.toDateString(); return same(d,t)?"Today":same(d,y)?"Yesterday":d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}); }
+function renderMsgs(){
+  let last="";
+  return S.cm.map(m=>{
+    const d=new Date(m.created_at), dk=d.toDateString(), sep=dk!==last?`<div class="dsep">${esc(dayLabel(d))}</div>`:""; last=dk;
+    const mine=m.sender_id===S.user.id, t=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+    const body=m.deleted?`<i class="muted">Message deleted</i>`:m.kind==="image"?(m.url?`<img class="cimg" src="${esc(m.url)}" alt="Photo" loading="lazy">`:"📷 Photo"):m.kind==="voice"?(m.url?`<audio controls preload="none" src="${esc(m.url)}"></audio>`:"🎤 Voice note"):esc(m.body).replace(/\n/g,"<br>");
+    const rp=m.reply_to&&S.cm.find(x=>x.id===m.reply_to), quote=rp?`<div class="quote">${esc(rp.deleted?"Message deleted":rp.kind==="text"?rp.body.slice(0,80):rp.body)}</div>`:"";
+    const cnt={}; S.rx.filter(r=>r.target_id===m.id&&!m.deleted).forEach(r=>cnt[r.emoji]=(cnt[r.emoji]||0)+1);
+    const chips=Object.keys(cnt).length?`<div class="chips">${Object.entries(cnt).map(([e,n])=>`<span>${e}${n>1?" "+n:""}</span>`).join("")}</div>`:"";
+    const tick=mine&&!m.deleted?(m.seen_at?`<span class="tick seen">✓✓</span>`:`<span class="tick">✓</span>`):"";
+    return `${sep}<div class="msgrow ${mine?"me":""}"><div class="bub ${mine?"me":""}" data-act="msg" data-v="${m.id}">${m.pinned&&!m.deleted?`<span class="pinmark">📌</span>`:""}${quote}${body}<div class="meta">${m.edited_at&&!m.deleted?"edited · ":""}${t} ${tick}</div>${chips}</div></div>`;
+  }).join("");
+}
+function showBar(t){ const b=$("#replybar"); if(!b) return; b.innerHTML=`<span>${esc(t)}</span><button type="button" class="text-button" data-act="creplyx" aria-label="Cancel">✕</button>`; b.classList.remove("hidden"); }
+function clearReply(){ S.reply=null; S.edit=null; $("#replybar")?.classList.add("hidden"); const i=$("#cin"); if(i&&S.editing){ i.value=""; S.editing=false; } }
+function closeSheet(){ $("#sheet")?.classList.add("hidden"); }
+function openSheet(id){
+  const m=S.cm.find(x=>x.id===id); if(!m||m.deleted) return; const mine=m.sender_id===S.user.id, sh=$("#sheet"); if(!sh) return;
+  sh.innerHTML=`<div data-act="x"><div class="rxrow">${["❤️","😂","👍","😮","😢"].map(e=>`<button type="button" data-act="react" data-v="message|${m.id}|${e}" style="background:none;font-size:26px;padding:4px">${e}</button>`).join("")}</div><button type="button" data-act="chreply" data-v="${m.id}">↩ Reply</button><button type="button" data-act="chpin" data-v="${m.id}">${m.pinned?"📌 Unpin":"📌 Pin"}</button>${mine&&m.kind==="text"?`<button type="button" data-act="chedit" data-v="${m.id}">✎ Edit</button>`:""}${mine?`<button type="button" data-act="chdel" data-v="${m.id}">🗑 Delete</button>`:""}<button type="button" data-act="chclose">Close</button></div>`;
+  sh.classList.remove("hidden");
+}
+function setReply(id){ const m=S.cm.find(x=>x.id===id); if(!m) return; S.reply=id; S.edit=null; closeSheet(); showBar("Replying to: "+(m.kind==="text"?m.body.slice(0,60):m.body)); $("#cin")?.focus(); }
+function startEdit(id){ const m=S.cm.find(x=>x.id===id); if(!m) return; S.edit=id; S.reply=null; S.editing=true; closeSheet(); $("#cin").value=m.body; $("#cin").focus(); showBar("Editing message"); }
+async function delMsg(id){ closeSheet(); if(!confirm("Delete this message for both of you?")) return; const {error}=await S.sb.rpc("chat_delete",{mid:id}); if(error) toast(error.message); loadChatPage(); }
+async function pinMsg(id){ closeSheet(); const m=S.cm.find(x=>x.id===id); const {error}=await S.sb.rpc("chat_pin",{mid:id,pin:!m.pinned}); if(error) toast(error.message); loadChatPage(); }
+async function sendText(e){
+  e.preventDefault(); const i=$("#cin"), body=i.value.trim(); if(!body) return;
+  if(S.edit){ const id=S.edit; S.editing=false; clearReply(); i.value=""; const {error}=await S.sb.rpc("chat_edit",{mid:id,new_body:body}); if(error) toast(error.message); return loadChatPage(); }
+  i.value=""; const {error}=await S.sb.from("messages").insert({space_id:S.space.id,sender_id:S.user.id,body,reply_to:S.reply||null}); if(error){ i.value=body; return toast(error.message); }
+  clearReply(); loadChatPage(true);
+}
+async function sendMedia(file,ext,kind,label,type){
+  const path=`${S.space.id}/${crypto.randomUUID()}.${ext}`; const up=await S.sb.storage.from("chat").upload(path,file,{contentType:type||file.type}); if(up.error) return toast(up.error.message);
+  const {error}=await S.sb.from("messages").insert({space_id:S.space.id,sender_id:S.user.id,body:label,kind,media_path:path,reply_to:S.reply||null}); if(error) return toast(error.message); clearReply(); loadChatPage(true);
+}
+async function toggleMic(){
+  const b=$("#cmic"); if(S.rec){ S.rec.stop(); return; }
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true}), mt=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||"", rec=new MediaRecorder(st,mt?{mimeType:mt}:{}), chunks=[], t0=Date.now();
+    rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=async()=>{ st.getTracks().forEach(t=>t.stop()); clearTimeout(S.recT); S.rec=null; if(b){ b.textContent="🎤"; b.classList.remove("rec"); } if(Date.now()-t0<700) return toast("Too short. Hold the mic a little longer.");
+      const type=rec.mimeType||mt||"audio/webm", blob=new Blob(chunks,{type}); if(blob.size>3e6) return toast("Voice note is too long."); await sendMedia(blob,type.includes("mp4")?"m4a":"webm","voice","🎤 Voice note",type); };
+    rec.start(); S.rec=rec; b.textContent="⏹"; b.classList.add("rec"); S.recT=setTimeout(()=>{ if(rec.state==="recording") rec.stop(); },60000); toast("Recording… tap ⏹ to send.");
+  }catch(err){ toast("The microphone is blocked. Allow it in your browser settings."); }
 }
 document.addEventListener("DOMContentLoaded", init);
 })();
