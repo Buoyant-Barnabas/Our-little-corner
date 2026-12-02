@@ -196,3 +196,10 @@ body,.sidebar,.topbar,input,textarea{transition:background-color .45s,border-col
 .sheet .rxrow{display:flex;justify-content:space-around}.sheet button{border:0;background:var(--s2);border-radius:12px;padding:12px;text-align:left;font-weight:700}
 .badge{background:#e5484d;color:#fff;border-radius:20px;min-width:18px;height:18px;font-size:10px;place-items:center;padding:0 5px;margin-left:auto}
 @media(max-width:720px){.page-content.chatmode{height:calc(100dvh - 60px);padding:8px}}
+
+/* ===== Round 3 ===== */
+.c4{display:flex;gap:5px;justify-content:center;margin:14px 0}.c4c{display:flex;flex-direction:column;gap:5px;padding:5px;background:var(--s2);border-radius:12px;cursor:pointer}
+.c4c i{width:clamp(28px,9vw,40px);aspect-ratio:1;border-radius:50%;background:var(--bg);display:block}.c4c i.p0{background:var(--blue);box-shadow:0 0 10px rgba(var(--rgb),.6)}.c4c i.p1{background:var(--gold)}.c4c:hover{background:var(--line)}
+.dcv{touch-action:none;background:#fff;border-radius:14px;border:1px solid var(--line);width:100%;max-width:340px;aspect-ratio:1;cursor:crosshair}
+.storybox{text-align:left;line-height:1.8;background:var(--s2);border-radius:14px;padding:14px;margin:12px 0;font-size:16px}
+#rt{margin-top:8px}.nap-t th{white-space:nowrap}
