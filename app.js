@@ -71,7 +71,7 @@ function onClick(e){
   const a=t.dataset.act, v=t.dataset.v; if(a==="msg"&&e.target.closest("audio")) return;
   if(a==="tab-signin"||a==="tab-signup") return setMode(a.slice(4));
   const fn={ demo:startDemo, signout:signOut, menu:()=>$("#sidebar").classList.toggle("open"), game:()=>showGame(v), question:()=>{$("#daily-q").textContent=nextOf("q",QUESTIONS)}, deltask:()=>delTask(v), copy:copyCode, jdel:()=>jDel(v), jarpull:jarPull, vote:()=>vote(v), pdel:()=>pDel(v), msg:()=>openSheet(v), chclose:closeSheet, chreply:()=>setReply(v), chedit:()=>startEdit(v), chdel:()=>delMsg(v), chpin:()=>pinMsg(v), cemoji:()=>{const i=$("#cin"); i.value+=v; i.focus()}, cemo:()=>$("#emoji").classList.toggle("hidden"), cphoto:()=>$("#cfile").click(), cmic:toggleMic, creplyx:clearReply, rename:renameMe, mode:()=>{const [g,m]=v.split("|"); showGame(g,m)}, capopen:()=>capsulePage(v), capsave:()=>capWrite(false), capseal:()=>capWrite(true), react:()=>react(v), napnew:napNew, ping:()=>ping(v), riddle:()=>riddle(+t.dataset.v), listdone:()=>listDone(v), listdel:()=>listDel(v), theme:()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("theme",t)}, delevt:()=>delEvent(v),
-    "q-next":()=>{$("#deck-q").textContent=nextOf("q",QUESTIONS)}, fortune:()=>{$("#fx").textContent="🥠 "+pick(FORTUNES)}, wheel:()=>{$("#fx").textContent="🎡 "+pick(ACTIVITIES)}, secret:()=>{$("#fx").textContent="🎁 "+pick(["Do something kind for the other person today, anonymously.","Hide a note somewhere they'll find it.","Send them your favourite photo of the two of you."])}, chal:()=>{const c=pick(CHALLENGES);$("#fx").innerHTML=`<b>${c[0]}</b><br>${c[1]}`} }[a];
+    "q-next":()=>{$("#deck-q").textContent=nextOf("q",QUESTIONS)}, fortune:()=>{$("#fxout").textContent="🥠 "+pick(FORTUNES)}, wheel:()=>{$("#fxout").textContent="🎡 "+pick(ACTIVITIES)}, secret:()=>{$("#fxout").textContent="🎁 "+pick(["Do something kind for the other person today, anonymously.","Hide a note somewhere they'll find it.","Send them your favourite photo of the two of you."])}, chal:()=>{const c=pick(CHALLENGES);$("#fxout").innerHTML=`<b>${c[0]}</b><br>${c[1]}`} }[a];
   if(fn) fn(t);
 }
 function setMode(m){ S.mode=m; $$("[data-act^=tab-]").forEach(b=>b.classList.toggle("active",b.dataset.act==="tab-"+m)); $("#display-name-wrap").classList.toggle("hidden",m!=="signup"); $("#auth-password").autocomplete=m==="signup"?"new-password":"current-password"; $("#auth-submit").textContent=m==="signup"?"Create account →":"Sign in →"; }
@@ -163,7 +163,7 @@ function enterApp(){
   showPage("home"); updateBadge();
 }
 function showPage(p){
-  clearInterval(S.napTimer); clearInterval(S.napTick); S.page=p; $("#page-content").classList.remove("chatmode"); $("#sidebar").classList.remove("open");
+  clearInterval(S.napTimer); clearInterval(S.napTick); if(S.arcStop){ S.arcStop(); S.arcStop=null; } S.page=p; $("#page-content").classList.remove("chatmode"); $("#sidebar").classList.remove("open");
   $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p)); $("#page-label").textContent=NAV.find(n=>n[0]===p)?.[3]||"HOME";
   const el=$("#page-content"); window.scrollTo(0,0);
   if(p==="home"){ el.innerHTML=homeHTML(); $("#task-form").addEventListener("submit",addTask); renderTasks(); loadEvents(); loadStreak(); return; }
@@ -172,8 +172,8 @@ function showPage(p){
   if(p==="journal") return journalPage();
   if(p==="polls") return pollsPage();
   if(p==="conversation"){ el.innerHTML=head("The Conversation Room","Good questions make room for good conversations.")+`<div class="card" id="dailyq" style="margin-bottom:18px"></div><div class="card game-box"><span class="eyebrow">QUESTION DECK</span><div class="big" id="deck-q">${esc(nextOf("q",QUESTIONS))}</div><button class="btn btn-primary" data-act="q-next">Draw another ↻</button></div><div class="grid2" style="margin-top:20px"><button class="game-tile" data-act="game" data-v="wyr"><span class="ic">⚖️</span><strong>Would You Rather</strong><small>Pick a side, then compare notes.</small></button><button class="game-tile" data-act="game" data-v="truth"><span class="ic">🎭</span><strong>Truth or Skip</strong><small>Answer honestly, or use one of your 2 skips.</small></button></div><button class="game-tile" data-page="chat" style="margin-top:20px"><span class="ic">💬</span><strong>Open our Chat</strong><small>Photos, voice notes, replies and more.</small></button>`; if(!S.demo) loadDaily(); return; }
-  if(p==="surprises") return el.innerHTML=head("Little Surprises","A small detour from the ordinary.")+`<div class="card game-box"><div class="big" id="fx">Tap something below ✨</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn btn-primary" data-act="fortune">🥠 Fortune</button><button class="btn btn-outline" data-act="wheel">🎡 Activity wheel</button><button class="btn btn-outline" data-act="secret">🎁 Mystery box</button></div></div>`;
-  if(p==="challenges") return el.innerHTML=head("The Challenge Board","Small invitations to do something different.")+`<div class="card game-box"><div class="big" id="fx">Ready for a little challenge?</div><button class="btn btn-primary" data-act="chal">Give me a challenge →</button><p class="scoreline">Do it together, then tell each other how it went.</p></div>`;
+  if(p==="surprises") return el.innerHTML=head("Little Surprises","A small detour from the ordinary.")+`<div class="card game-box"><div class="big" id="fxout">Tap something below ✨</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn btn-primary" data-act="fortune">🥠 Fortune</button><button class="btn btn-outline" data-act="wheel">🎡 Activity wheel</button><button class="btn btn-outline" data-act="secret">🎁 Mystery box</button></div></div>`;
+  if(p==="challenges") return el.innerHTML=head("The Challenge Board","Small invitations to do something different.")+`<div class="card game-box"><div class="big" id="fxout">Ready for a little challenge?</div><button class="btn btn-primary" data-act="chal">Give me a challenge →</button><p class="scoreline">Do it together, then tell each other how it went.</p></div>`;
   if(p==="capsule") return capsulePage();
   if(p==="archive") return archivePage();
   if(p==="thinktank") return thinkPage();
@@ -199,11 +199,11 @@ function homeHTML(){
 }
 
 /* ---------- games ---------- */
-async function showGame(g,mode){ clearInterval(S.napTimer); clearInterval(S.napTick);
+async function showGame(g,mode){ clearInterval(S.napTimer); clearInterval(S.napTick); if(S.arcStop){ S.arcStop(); S.arcStop=null; }
   const el=$("#page-content"); S.page="playroom"; $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page==="playroom")); $("#page-label").textContent="PLAYROOM";
   if(g&&!S.demo&&S.sb&&S.space&&!S.partnerId) await refreshPartner();
-  if(!g){ el.innerHTML=head("The Playroom","A little friendly competition, a lot of fun.")+`<div class="grid3" style="margin-top:0">${[["ttt","⭕","Tic-Tac-Toe","Play her, or the computer"],["hangman","🔤","Hangman","Guess the word"],["memory","🃏","Memory Match","Find all the pairs"],["trivia","🧠","Brain Battle","Two players, one phone"],["word","🔎","Word Detective","Daily 5-letter word"],["nap","✍️","Name Animal Place Thing","Live, you vs her"],["c4","🔴","Connect Four","Live, take turns"],["rps","✂️","Rock Paper Scissors","First to 3"],["know","💭","How Well Do You Know Me","Answer and guess"],["draw","🎨","Draw & Guess","One draws, one guesses"],["story","📜","Story Chain","Build a story together"],["charades","🎭","Emoji Charades","Act with emojis"],["num","🔢","Number Duel","Find the hidden number"],["race","⌨️","Typing Race","Who is faster?"],["truth","🎭","Truth or Skip","2 skips each"],["wyr","⚖️","Would You Rather","Pick a side"]].map(x=>`<button class="game-tile" data-act="game" data-v="${x[0]}"><span class="ic">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join("")}</div><div class="card" id="score" style="margin-top:18px"></div>`; loadScore(); return; }
-  el.innerHTML=`<button class="text-button back" data-act="game" data-v="">← All games</button><div class="card game-box" id="game"></div>`; const liveOnly={c4:lc4,rps:lrps,know:lknow,draw:ldraw,story:lstory,charades:lchar,num:lnum,race:lrace};
+  if(!g){ el.innerHTML=head("The Playroom","A little friendly competition, a lot of fun.")+`<div class="grid3" style="margin-top:0">${[["ttt","⭕","Tic-Tac-Toe","Play her, or the computer"],["hangman","🔤","Hangman","Guess the word"],["memory","🃏","Memory Match","Find all the pairs"],["trivia","🧠","Brain Battle","Two players, one phone"],["word","🔎","Word Detective","Daily 5-letter word"],["nap","✍️","Name Animal Place Thing","Live, you vs her"],["c4","🔴","Connect Four","Live, take turns"],["rps","✂️","Rock Paper Scissors","First to 3"],["know","💭","How Well Do You Know Me","Answer and guess"],["draw","🎨","Draw & Guess","One draws, one guesses"],["story","📜","Story Chain","Build a story together"],["charades","🎭","Emoji Charades","Act with emojis"],["num","🔢","Number Duel","Find the hidden number"],["race","⌨️","Typing Race","Who is faster?"],["fire","✨","Firefly Night","Catch fireflies together"],["run","🏃","Love Runner","Run and jump as a team"],["star","⭐","Star Catcher","Catch stars, dodge clouds"],["truth","🎭","Truth or Skip","2 skips each"],["wyr","⚖️","Would You Rather","Pick a side"]].map(x=>`<button class="game-tile" data-act="game" data-v="${x[0]}"><span class="ic">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join("")}</div><div class="card" id="score" style="margin-top:18px"></div>`; loadScore(); return; }
+  el.innerHTML=`<button class="text-button back" data-act="game" data-v="">← All games</button><div class="card game-box" id="game"></div>`; const liveOnly={c4:lc4,rps:lrps,know:lknow,draw:ldraw,story:lstory,charades:lchar,num:lnum,race:lrace,fire:()=>arcade("FIREFLY NIGHT",fireflyGame),run:()=>arcade("LOVE RUNNER",runnerGame),star:()=>arcade("STAR CATCHER",starGame)};
   if(liveOnly[g]){ if(!S.partnerId){ $("#game").innerHTML=`<div class="big">This game is for two.</div><p class="muted">It unlocks as soon as ${esc(herName())} joins your space.</p>`; return; } return liveOnly[g](); }
   const solo={ttt,hangman,memory,wyr,trivia,word:wordle,nap,truth:truthskip}, live={ttt:lttt,hangman:lhang,memory:lmem,wyr:lwyr,trivia:ltriv,truth:ltruth};
   if(live[g]){ if(S.partnerId&&!S.demo&&!mode){ const w=herName(); $("#game").innerHTML=`<div class="big">How do you want to play?</div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn btn-primary" data-act="mode" data-v="${g}|live">👫 Live with ${esc(w)}</button><button class="btn btn-outline" data-act="mode" data-v="${g}|solo">${g==="ttt"?"🤖 Vs computer":"On this phone"}</button></div><p class="scoreline">Live: you each play on your own phone.</p>`; return; }
@@ -371,7 +371,7 @@ async function react(v){
 const CATS=["name","animal","place","thing"];
 async function napNew(){ const letter=pick([..."ABCDEFGHIJKLMNOPRSTW"]); const {error}=await S.sb.from("nap_rounds").insert({space_id:S.space.id,created_by:S.user.id,letter}); if(error) return toast(error.message); $("#game").dataset.form=""; nap(); }
 async function nap(){
-  const g=$("#game"); clearInterval(S.napTimer); clearInterval(S.napTick);
+  const g=$("#game"); clearInterval(S.napTimer); clearInterval(S.napTick); if(S.arcStop){ S.arcStop(); S.arcStop=null; }
   if(S.demo) return g.innerHTML=`<span class="eyebrow">NAME · ANIMAL · PLACE · THING</span><div class="big">Sign in so you and ${esc(herName())} can play live.</div>`;
   const draw=async()=>{
     const el=$("#game"); if(!el) return clearInterval(S.napTimer);
@@ -664,5 +664,76 @@ async function pollsPage(){
 }
 async function vote(v){ const [pid,c]=v.split("|"); const {error}=await S.sb.from("poll_votes").upsert({poll_id:pid,space_id:S.space.id,user_id:S.user.id,choice:+c},{onConflict:"poll_id,user_id"}); if(error) return toast(error.message); pollsPage(); }
 async function pDel(id){ if(!confirm("Delete this poll?")) return; await S.sb.from("polls").delete().eq("id",id).eq("created_by",S.user.id); pollsPage(); }
+
+/* ---------- arcade games: each phone runs the game, small events travel over a fast live channel ---------- */
+const mulberry=a=>()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+function arcade(title,build){
+  const g=$("#game"); g.innerHTML=`<span class="eyebrow">${title} · LIVE</span><canvas id="acv" class="acv" width="360" height="520"></canvas><div id="astat" class="scoreline">Both of you open this game, then press Start.</div><button class="btn btn-primary" id="astart">Start together</button>`;
+  const cv=$("#acv"), cx=cv.getContext("2d"); let raf=0, game=null, alive=true;
+  const ch=S.sb.channel("arc-"+S.space.id,{config:{broadcast:{self:false}}});
+  const send=(e,p)=>{ try{ ch.send({type:"broadcast",event:e,payload:{...p,u:S.user.id}}); }catch{} }, stat=t=>{ const s=$("#astat"); if(s) s.textContent=t; };
+  const begin=seed=>{ if(game&&!game.over) return; $("#astart").classList.add("hidden"); game=build({cx,cv,rng:mulberry(seed),send}); let n=3; stat("Get ready… 3");
+    const cd=setInterval(()=>{ if(!alive) return clearInterval(cd); n--; if(n>0) return stat("Get ready… "+n); clearInterval(cd); stat("Go!"); let last=performance.now();
+      const loop=ts=>{ if(!alive) return; const dt=Math.min(.05,(ts-last)/1000); last=ts; game.update(dt); game.draw(); if(game.over){ stat(game.result()); const b=$("#astart"); if(b){ b.textContent="Play again"; b.classList.remove("hidden"); } window.OLC_FX?.confetti(); } else raf=requestAnimationFrame(loop); };
+      raf=requestAnimationFrame(loop); },1000); };
+  ch.on("broadcast",{event:"go"},p=>begin(p.payload.seed)).on("broadcast",{event:"ev"},p=>game&&game.onEv&&game.onEv(p.payload)).subscribe();
+  $("#astart").onclick=()=>{ const seed=Math.floor(Math.random()*2147483647); send("go",{seed}); begin(seed); };
+  S.arcStop=()=>{ alive=false; cancelAnimationFrame(raf); try{ S.sb.removeChannel(ch); }catch{} };
+}
+function fireflyGame({cx,cv,rng,send}){
+  const FL=Array.from({length:60},(_,i)=>({id:i,t:i*.5+rng()*.4,x:30+rng()*300,y:70+rng()*390,ph:rng()*6.28,sp:20+rng()*30,life:5+rng()*3,got:0})), DUR=32; let time=0, mine=0, her=0, rings=[];
+  const pos=f=>{ const a=time-f.t; return [f.x+Math.sin(a*1.2+f.ph)*f.sp, f.y+Math.cos(a*.9+f.ph)*f.sp*.7]; };
+  cv.onpointerdown=e=>{ if(G.over) return; const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*360, y=(e.clientY-r.top)/r.height*520; let b=null, bd=1e9;
+    for(const f of FL){ if(f.got||time<f.t||time>f.t+f.life) continue; const [px,py]=pos(f), d=Math.hypot(px-x,py-y); if(d<bd){ bd=d; b=f; } }
+    if(b&&bd<42){ b.got=1; mine++; const [px,py]=pos(b); rings.push({x:px,y:py,a:1}); send("ev",{k:"c",id:b.id,s:mine}); window.OLC_FX?.beep(880,.07); } };
+  const G={over:false,
+    update(dt){ time+=dt; if(time>=DUR&&!G.over){ G.over=true; if(mine>her) recordWin("firefly night",S.user.id); } },
+    onEv(p){ if(p.k==="c"){ const f=FL[p.id]; if(f) f.got=1; her=p.s; } },
+    draw(){ const g=cx.createLinearGradient(0,0,0,520); g.addColorStop(0,"#050a1f"); g.addColorStop(1,"#0b2a3a"); cx.fillStyle=g; cx.fillRect(0,0,360,520);
+      for(const f of FL){ if(f.got||time<f.t||time>f.t+f.life) continue; const [x,y]=pos(f), a=.5+.5*Math.sin(time*5+f.ph), r=cx.createRadialGradient(x,y,0,x,y,22); r.addColorStop(0,`rgba(230,255,140,${.5+a*.5})`); r.addColorStop(1,"rgba(230,255,140,0)"); cx.fillStyle=r; cx.beginPath(); cx.arc(x,y,22,0,6.28); cx.fill(); cx.fillStyle="#fff"; cx.beginPath(); cx.arc(x,y,2.5,0,6.28); cx.fill(); }
+      rings=rings.filter(s=>(s.a-=.04)>0); for(const s of rings){ cx.strokeStyle=`rgba(255,230,120,${s.a})`; cx.beginPath(); cx.arc(s.x,s.y,(1-s.a)*40,0,6.28); cx.stroke(); }
+      cx.fillStyle="#fff"; cx.font="bold 16px sans-serif"; cx.textAlign="left"; cx.fillText(`You ${mine}`,12,24); cx.textAlign="right"; cx.fillText(`${her} ${herName()}`,348,24); cx.textAlign="center"; cx.fillText(Math.max(0,Math.ceil(DUR-time))+"s",180,24); cx.textAlign="left"; },
+    result(){ return mine===her?`A tie! ${mine} – ${her}`:mine>her?`You win! ${mine} – ${her} 🎉`:`${herName()} wins ${her} – ${mine}`; } };
+  return G;
+}
+function runnerGame({cx,cv,rng,send}){
+  const OB=[]; let ox=520; for(let i=0;i<300;i++){ OB.push({id:i,x:ox}); ox+=240+rng()*180; }
+  const A={y:0,vy:0}, B={y:0,vy:0}, hit=new Set(); let dist=0, time=0, hearts=3, flash=0; const GR=400;
+  const jump=c=>{ if(c.y>=0) c.vy=-660; }, step=(c,dt)=>{ c.vy+=1750*dt; c.y=Math.min(0,c.y+c.vy*dt); if(c.y>=0){ c.y=0; c.vy=0; } };
+  const lose=id=>{ if(hit.has(id)) return; hit.add(id); hearts--; flash=.4; };
+  cv.onpointerdown=()=>{ if(G.over) return; jump(A); send("ev",{k:"j"}); window.OLC_FX?.beep(660,.04); };
+  const G={over:false,
+    update(dt){ time+=dt; dist+=Math.min(520,230+time*7)*dt; step(A,dt); step(B,dt); flash=Math.max(0,flash-dt);
+      for(const o of OB){ const sx=o.x-dist; if(sx>-40&&sx<420&&Math.abs(sx-100)<20&&A.y>-34&&!hit.has(o.id)){ lose(o.id); send("ev",{k:"h",id:o.id}); } }
+      if(hearts<=0) G.over=true; },
+    onEv(p){ if(p.k==="j") jump(B); if(p.k==="h") lose(p.id); },
+    draw(){ const g=cx.createLinearGradient(0,0,0,520); g.addColorStop(0,"#1b2a6b"); g.addColorStop(1,"#ff9a8b"); cx.fillStyle=g; cx.fillRect(0,0,360,520);
+      cx.fillStyle="rgba(255,255,255,.7)"; for(let i=0;i<6;i++){ const x=((i*130-dist*.15)%520+520)%520-80; cx.beginPath(); cx.arc(x,90+i%3*40,24,0,6.28); cx.arc(x+26,96+i%3*40,20,0,6.28); cx.fill(); }
+      cx.fillStyle="#2a1b4a"; cx.fillRect(0,GR,360,120); cx.font="30px sans-serif"; cx.textAlign="center";
+      for(const o of OB){ const sx=o.x-dist; if(sx>-40&&sx<400) cx.fillText(hit.has(o.id)?"💥":"🪨",sx,GR+2); }
+      const dot=(x,c,col,l)=>{ cx.fillStyle=col; cx.beginPath(); cx.arc(x,GR+c.y-16,15,0,6.28); cx.fill(); cx.fillStyle="#fff"; cx.font="bold 13px sans-serif"; cx.fillText(l,x,GR+c.y-11); };
+      dot(100,A,"#2f7bff",myName()[0].toUpperCase()); dot(160,B,"#ff7ab8",herName()[0].toUpperCase());
+      cx.font="22px sans-serif"; cx.fillText("❤️".repeat(Math.max(0,hearts))+"🖤".repeat(3-Math.max(0,hearts)),180,34); cx.font="bold 16px sans-serif"; cx.fillText(Math.floor(dist/10)+" m",180,60);
+      if(flash>0){ cx.fillStyle=`rgba(255,0,0,${flash})`; cx.fillRect(0,0,360,520); } cx.textAlign="left"; },
+    result(){ return `You ran ${Math.floor(dist/10)} m together! 🏆 Tap to jump over rocks: if one of you misses, you both lose a heart.`; } };
+  return G;
+}
+function starGame({cx,cv,rng,send}){
+  const ST=[]; let tt=0; for(let i=0;i<110;i++){ tt+=.3+rng()*.3; ST.push({id:i,x:25+rng()*310,t:tt,v:110+rng()*70,cloud:rng()<.22,got:0}); }
+  let time=0, bx=180, hx=180, mine=0, her=0, total=0, last=0; const DUR=40, BY=480;
+  cv.onpointerdown=cv.onpointermove=e=>{ const r=cv.getBoundingClientRect(); bx=Math.max(30,Math.min(330,(e.clientX-r.left)/r.width*360)); };
+  const G={over:false,
+    update(dt){ time+=dt; if(time-last>.1){ last=time; send("ev",{k:"b",x:Math.round(bx)}); }
+      for(const s of ST){ if(s.got||time<s.t) continue; const y=(time-s.t)*s.v; if(y>570){ s.got=1; continue; }
+        if(Math.abs(s.x-bx)<44&&y>BY-28&&y<BY+16){ s.got=1; if(s.cloud){ total=Math.max(0,total-2); send("ev",{k:"x",id:s.id}); } else { mine++; total++; send("ev",{k:"s",id:s.id}); window.OLC_FX?.beep(980,.05); } } }
+      if(time>=DUR) G.over=true; },
+    onEv(p){ if(p.k==="b") hx=p.x; if(p.k==="s"&&ST[p.id]){ ST[p.id].got=1; her++; total++; } if(p.k==="x"&&ST[p.id]){ ST[p.id].got=1; total=Math.max(0,total-2); } },
+    draw(){ const g=cx.createLinearGradient(0,0,0,520); g.addColorStop(0,"#0a0f3a"); g.addColorStop(1,"#3a1b6b"); cx.fillStyle=g; cx.fillRect(0,0,360,520); cx.textAlign="center";
+      for(const s of ST){ if(s.got||time<s.t) continue; cx.font=s.cloud?"34px sans-serif":"28px sans-serif"; cx.fillText(s.cloud?"☁️":"⭐",s.x,(time-s.t)*s.v); }
+      cx.font="34px sans-serif"; cx.globalAlpha=.65; cx.fillText("🧺",hx,BY+20); cx.globalAlpha=1; cx.fillText("🧺",bx,BY+20);
+      cx.fillStyle="#fff"; cx.font="bold 16px sans-serif"; cx.fillText(`Together: ${total} ⭐`,180,26); cx.fillText(Math.max(0,Math.ceil(DUR-time))+"s",180,50); cx.textAlign="left"; },
+    result(){ return `Together you scored ${total}! You caught ${mine}, ${herName()} caught ${her}. 🌟`; } };
+  return G;
+}
 document.addEventListener("DOMContentLoaded", init);
 })();

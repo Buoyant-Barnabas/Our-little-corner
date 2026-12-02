@@ -203,3 +203,6 @@ body,.sidebar,.topbar,input,textarea{transition:background-color .45s,border-col
 .dcv{touch-action:none;background:#fff;border-radius:14px;border:1px solid var(--line);width:100%;max-width:340px;aspect-ratio:1;cursor:crosshair}
 .storybox{text-align:left;line-height:1.8;background:var(--s2);border-radius:14px;padding:14px;margin:12px 0;font-size:16px}
 #rt{margin-top:8px}.nap-t th{white-space:nowrap}
+
+/* ===== Round 4: arcade ===== */
+.acv{width:100%;max-width:360px;aspect-ratio:360/520;background:#050a1f;border-radius:16px;touch-action:none;display:block;margin:12px auto;border:1px solid var(--line)}
