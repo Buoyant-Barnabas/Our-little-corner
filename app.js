@@ -9,14 +9,15 @@ const S = { sb:null, user:null, profile:null, space:null, partner:null, role:nul
 const pick = a => a[Math.floor(Math.random()*a.length)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store = { get(k,d){try{return JSON.parse(localStorage.getItem("olc."+k))??d}catch{return d}}, set(k,v){try{localStorage.setItem("olc."+k,JSON.stringify(v))}catch{}} };
-const toast = m => { const e=document.createElement("div"); e.className="toast"; e.textContent=/permission denied|schema cache|could not find the (table|function)/i.test(m)?m+" — run the latest supabase/schema.sql in Supabase.":m; $("#toast-region").append(e); setTimeout(()=>e.remove(),4200); };
+const toast = m => { const e=document.createElement("div"); e.className="toast"; e.textContent=/failed to fetch|networkerror|load failed/i.test(m)?"Cannot reach the server right now. Check your internet and try again. If it keeps happening, open check.html on your site and send me the result.":/permission denied|schema cache|could not find the (table|function)/i.test(m)?m+" — run the latest supabase/schema.sql in Supabase.":m; $("#toast-region").append(e); setTimeout(()=>e.remove(),4200); };
 const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 const _my = () => S.demo ? cfg.OWNER_NAME||"You" : S.profile?.display_name || S.user?.email?.split("@")[0] || "friend";
-const _her = () => S.partner?.display_name || (S.demo ? cfg.PARTNER_NAME : null) || (myName()===cfg.OWNER_NAME ? cfg.PARTNER_NAME : cfg.OWNER_NAME) || "Your person";
+const _her = () => S.partner?.display_name || (S.isAdmin ? (S.space?.guest_name || cfg.PARTNER_NAME) : S.hostName) || (S.demo ? cfg.PARTNER_NAME : null) || "your friend";
 
 const myName=()=>fixName(_my()), herName=()=>fixName(_her());
 const ring=(p,t)=>`<svg viewBox="0 0 36 36" width="42" height="42" role="img" aria-label="${p}%"><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--line)" stroke-width="3.2"/><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--blue)" stroke-width="3.2" stroke-linecap="round" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 18 18)"/><text x="18" y="21.3" text-anchor="middle" font-size="${String(t??p).length>3?7:9}" font-weight="800" fill="currentColor">${t??p+"%"}</text></svg>`;
-const NAV = [["home","⌂","Home","HOME"],["chat","💬","Chat","CHAT"],["journal","📖","Journal & Jar","JOURNAL"],["polls","🗳️","Polls","POLLS"],["playroom","✧","Playroom","PLAYROOM"],["conversation","☷","Conversation Room","CONVERSATION ROOM"],["surprises","✦","Little Surprises","LITTLE SURPRISES"],["challenges","✳","Challenge Board","CHALLENGE BOARD"],["thinktank","⌘","Think Tank","THINK TANK"],["capsule","◷","Time Capsule","TIME CAPSULE"],["archive","▧","Our Archive","OUR ARCHIVE"]];
+const featOn=k=>!((S.space&&S.space.features&&S.space.features.off)||[]).includes(k);
+const NAV = [["home","⌂","Home","HOME"],["chat","💬","Chat","CHAT"],["journal","📖","Journal & Jar","JOURNAL"],["polls","🗳️","Polls","POLLS"],["playroom","✧","Playroom","PLAYROOM"],["conversation","☷","Conversation Room","CONVERSATION ROOM"],["surprises","✦","Little Surprises","LITTLE SURPRISES"],["challenges","✳","Challenge Board","CHALLENGE BOARD"],["thinktank","⌘","Think Tank","THINK TANK"],["capsule","◷","Time Capsule","TIME CAPSULE"],["archive","▧","Our Archive","OUR ARCHIVE"],["rooms","🗝️","Rooms","ROOMS"]];
 const Q0 = ["What is something small that made you smile recently?","What skill would you love to become unexpectedly good at?","Which place would you revisit just to experience it again?","What is one opinion you have changed your mind about?","What does a genuinely restful day look like to you?","If you could preserve one ordinary moment, what would it be?","What is something you wish more people were curious about?","What was the best meal you ever had, and who was there?","What song instantly changes your mood?","What is a tiny habit that makes your day better?","When did you last laugh until it hurt?","What would you do with a free day and no phone?","What is something you are proud of that nobody noticed?","Which year of your life would you replay, and why?","What is one thing you want us to do together this year?"];
 const WYR = [["Travel to the past","Travel to the future"],["Always be 10 minutes early","Always be 10 minutes late"],["Live by the ocean","Live in the mountains"],["Never use social media again","Never watch a movie again"],["Be able to fly","Be able to read minds"],["Have unlimited books","Have unlimited music"],["Eat your favourite meal every day","Try a new meal every day"],["Have a rooftop garden","Have a home library"],["Know how you'll die","Know when you'll die"],["Speak every language","Play every instrument"]];
 const FORTUNES = ["A pleasant surprise is waiting for you this week.","Someone is thinking of you right now.","Small steps today become big stories later.","Your next good idea will arrive during a walk.","Kindness shared is joy doubled.","The best chapter is the one you are writing now.","Say the nice thing out loud today."];
@@ -55,14 +56,13 @@ const IDX=()=>Math.floor(Date.now()/864e5);
 /* ---------- boot ---------- */
 function init(){
   const now=new Date(); $("#today-label").textContent=now.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
-  $("#auth-names").innerHTML=`${esc(cfg.OWNER_NAME||"Barnabas")} <i>&</i><br>${esc(cfg.PARTNER_NAME||"Firdaus")}`;
-  if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{}); document.documentElement.dataset.theme=store.get("theme","dark"); document.addEventListener("click", onClick); document.addEventListener("submit", onSubmit);
+  if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{}); document.documentElement.dataset.theme=store.get("theme","dark"); document.addEventListener("click", onClick); document.addEventListener("submit", onSubmit); { const last=store.get("last",null); if(last){ S.authTheme=last.theme; applyRoomTheme(); if(last.names) $("#auth-names").innerHTML=`${esc(last.names[0])} <i>&</i><br>${esc(last.names[1])}`; } }
   $("#auth-form").addEventListener("submit", authSubmit);
   $("#create-space-form").addEventListener("submit", createSpace);
   $("#join-space-form").addEventListener("submit", joinSpace);
   if(!configured){ toast("Supabase isn't connected yet. Check config.js."); return; }
   S.sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
-  S.sb.auth.getSession().then(({data})=>handleSession(data.session));
+  S.sb.auth.getSession().then(({data})=>handleSession(data.session)); $("#invite-code-signup").addEventListener("blur",e=>previewInvite(e.target.value)); inviteFromUrl();
   S.sb.auth.onAuthStateChange((ev,session)=>{ if(ev==="TOKEN_REFRESHED"||ev==="INITIAL_SESSION") return; handleSession(session); });
 }
 function onClick(e){
@@ -70,20 +70,20 @@ function onClick(e){
   if(t.dataset.page){ e.preventDefault(); return showPage(t.dataset.page); }
   const a=t.dataset.act, v=t.dataset.v; if(a==="msg"&&e.target.closest("audio")) return;
   if(a==="tab-signin"||a==="tab-signup") return setMode(a.slice(4));
-  const fn={ demo:startDemo, signout:signOut, menu:()=>$("#sidebar").classList.toggle("open"), game:()=>showGame(v), question:()=>{$("#daily-q").textContent=nextOf("q",QUESTIONS)}, deltask:()=>delTask(v), copy:copyCode, jdel:()=>jDel(v), jarpull:jarPull, vote:()=>vote(v), pdel:()=>pDel(v), msg:()=>openSheet(v), chclose:closeSheet, chreply:()=>setReply(v), chedit:()=>startEdit(v), chdel:()=>delMsg(v), chpin:()=>pinMsg(v), cemoji:()=>{const i=$("#cin"); i.value+=v; i.focus()}, cemo:()=>$("#emoji").classList.toggle("hidden"), cphoto:()=>$("#cfile").click(), cmic:toggleMic, creplyx:clearReply, rename:renameMe, mode:()=>{const [g,m]=v.split("|"); showGame(g,m)}, capopen:()=>capsulePage(v), capsave:()=>capWrite(false), capseal:()=>capWrite(true), react:()=>react(v), napnew:napNew, ping:()=>ping(v), riddle:()=>riddle(+t.dataset.v), listdone:()=>listDone(v), listdel:()=>listDel(v), theme:()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("theme",t)}, delevt:()=>delEvent(v),
+  const fn={ demo:startDemo, signout:signOut, menu:()=>$("#sidebar").classList.toggle("open"), game:()=>showGame(v), question:()=>{$("#daily-q").textContent=nextOf("q",QUESTIONS)}, deltask:()=>delTask(v), copy:copyCode, roomedit:()=>roomEdit(v), swatch:()=>setSwatch(v), roomopen:()=>switchRoom(v), roomcopy:()=>roomCopy(v), roomremove:()=>roomRemove(v), roomdel:()=>roomDel(v), jdel:()=>jDel(v), jarpull:jarPull, vote:()=>vote(v), pdel:()=>pDel(v), msg:()=>openSheet(v), chclose:closeSheet, chreply:()=>setReply(v), chedit:()=>startEdit(v), chdel:()=>delMsg(v), chpin:()=>pinMsg(v), cemoji:()=>{const i=$("#cin"); i.value+=v; i.focus()}, cemo:()=>$("#emoji").classList.toggle("hidden"), cphoto:()=>$("#cfile").click(), cmic:toggleMic, creplyx:clearReply, rename:renameMe, mode:()=>{const [g,m]=v.split("|"); showGame(g,m)}, capopen:()=>capsulePage(v), capsave:()=>capWrite(false), capseal:()=>capWrite(true), react:()=>react(v), napnew:napNew, ping:()=>ping(v), riddle:()=>riddle(+t.dataset.v), listdone:()=>listDone(v), listdel:()=>listDel(v), theme:()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("theme",t);applyRoomTheme()}, delevt:()=>delEvent(v),
     "q-next":()=>{$("#deck-q").textContent=nextOf("q",QUESTIONS)}, fortune:()=>{$("#fxout").textContent="🥠 "+pick(FORTUNES)}, wheel:()=>{$("#fxout").textContent="🎡 "+pick(ACTIVITIES)}, secret:()=>{$("#fxout").textContent="🎁 "+pick(["Do something kind for the other person today, anonymously.","Hide a note somewhere they'll find it.","Send them your favourite photo of the two of you."])}, chal:()=>{const c=pick(CHALLENGES);$("#fxout").innerHTML=`<b>${c[0]}</b><br>${c[1]}`} }[a];
   if(fn) fn(t);
 }
-function setMode(m){ S.mode=m; $$("[data-act^=tab-]").forEach(b=>b.classList.toggle("active",b.dataset.act==="tab-"+m)); $("#display-name-wrap").classList.toggle("hidden",m!=="signup"); $("#auth-password").autocomplete=m==="signup"?"new-password":"current-password"; $("#auth-submit").textContent=m==="signup"?"Create account →":"Sign in →"; }
+function setMode(m){ S.mode=m; $$("[data-act^=tab-]").forEach(b=>b.classList.toggle("active",b.dataset.act==="tab-"+m)); $("#display-name-wrap").classList.toggle("hidden",m!=="signup"); $("#invite-wrap").classList.toggle("hidden",m!=="signup"); $("#invite-code-signup").required=m==="signup"; $("#auth-password").autocomplete=m==="signup"?"new-password":"current-password"; $("#auth-submit").textContent=m==="signup"?"Create account →":"Sign in →"; }
 function screen(which){ $("#auth-screen").classList.toggle("hidden",which!=="auth"); $("#setup-screen").classList.toggle("hidden",which!=="setup"); $("#app-shell").classList.toggle("hidden",which!=="app"); }
 function startDemo(){ S.demo=true; S.user={id:"me"}; S.tasks=store.get("demo-tasks",[]); enterApp(); toast("Preview mode: nothing is saved to an account."); }
 
 /* ---------- auth & space ---------- */
 async function authSubmit(e){
-  e.preventDefault(); if(!S.sb) return toast("Connect Supabase first (see README), or tap Preview.");
+  e.preventDefault(); if(!S.sb) return toast("Supabase is not connected yet.");
   const email=$("#auth-email").value.trim(), password=$("#auth-password").value, btn=$("#auth-submit"); btn.disabled=true;
   try{
-    if(S.mode==="signup"){ const {data,error}=await S.sb.auth.signUp({email,password,options:{data:{display_name:$("#display-name").value.trim()}}}); if(error) throw error;
+    if(S.mode==="signup"){ const code=$("#invite-code-signup").value.trim().toUpperCase(); const chk=await S.sb.rpc("check_invite",{code}); if(chk.error||!(chk.data&&chk.data[0])) throw new Error("That invitation code is not valid or has already been used."); store.set("pending",code); const {data,error}=await S.sb.auth.signUp({email,password,options:{data:{display_name:$("#display-name").value.trim(),invite_code:code}}}); if(error) throw error;
       if(data.session) return; toast("Account created. Check your email to confirm, then sign in."); setMode("signin"); }
     else { const {error}=await S.sb.auth.signInWithPassword({email,password}); if(error) throw error; }
   }catch(err){ toast(err.message||"Something went wrong."); } finally{ btn.disabled=false; }
@@ -94,16 +94,24 @@ async function handleSession(session){
   if(S.loadedFor===session.user.id||S.loading===session.user.id) return; S.user=session.user; S.loading=session.user.id;
   try{ await loadSpace(); S.loadedFor=session.user.id; }catch(err){ console.error(err); toast(err.message||"Could not load your space."); } finally{ S.loading=null; }
 }
+const SPQ="space_id,role,shared_spaces(id,name,invite_code,guest_name,kind,theme,features)";
 async function loadSpace(){
   const sb=S.sb; let {data:p,error}=await sb.from("profiles").select("*").eq("id",S.user.id).maybeSingle(); if(error) throw error;
   if(!p){ const r=await sb.from("profiles").upsert({id:S.user.id,display_name:S.user.user_metadata?.display_name||S.user.email.split("@")[0]}).select().single(); if(r.error) throw r.error; p=r.data; }
-  S.profile=p;
-  const m=await sb.from("space_members").select("space_id,role,shared_spaces(id,name,invite_code)").eq("user_id",S.user.id).limit(1).maybeSingle(); if(m.error) throw m.error;
-  if(!m.data) return screen("setup");
-  S.space=m.data.shared_spaces; S.role=m.data.role;
-  const mem=await sb.from("space_members").select("user_id").eq("space_id",S.space.id).neq("user_id",S.user.id).maybeSingle();
-  S.partnerId=mem.data?.user_id||null; if(mem.data){ const pr=await sb.from("profiles").select("*").eq("id",mem.data.user_id).maybeSingle(); S.partner=pr.data||null; } else S.partner=null;
-  await loadTasks(); subscribe(); enterApp();
+  S.profile=p; S.isAdmin=!!p.is_admin;
+  let m=await sb.from("space_members").select(SPQ).eq("user_id",S.user.id); if(m.error) throw m.error; let rows=m.data||[];
+  if(!rows.length){ const pend=store.get("pending",null); if(pend){ store.set("pending",null); const j=await sb.rpc("join_space_with_code",{invite:pend}); if(j.error) toast(j.error.message); else { m=await sb.from("space_members").select(SPQ).eq("user_id",S.user.id); rows=m.data||[]; } } }
+  if(!rows.length){ $("#create-space-form").classList.toggle("hidden",!S.isAdmin); return screen("setup"); }
+  S.rooms=rows.map(r=>r.shared_spaces); const want=store.get("room",null), row=rows.find(r=>r.shared_spaces.id===want)||rows[0];
+  S.space=row.shared_spaces; S.role=row.role; store.set("room",S.space.id);
+  await loadRoomData(); enterApp();
+}
+async function loadRoomData(){
+  S.partner=null; S.partnerId=null; S.hostName=null; S.tasks=[]; S.cm=[]; S.rx=[]; S.urls={};
+  const mem=await S.sb.from("space_members").select("user_id").eq("space_id",S.space.id).neq("user_id",S.user.id).maybeSingle(); S.partnerId=mem.data?.user_id||null;
+  if(S.partnerId){ const pr=await S.sb.from("profiles").select("*").eq("id",S.partnerId).maybeSingle(); S.partner=pr.data||null; }
+  if(!S.isAdmin) S.hostName=S.partner?.display_name||null;
+  await loadTasks(); subscribe();
 }
 async function createSpace(e){
   e.preventDefault(); if(!S.sb) return toast("Connect Supabase first.");
@@ -111,7 +119,7 @@ async function createSpace(e){
   S.loadedFor=null; await loadSpace(); S.loadedFor=S.user.id; toast(`Space created. Invitation code: ${S.space.invite_code}`);
 }
 async function joinSpace(e){ e.preventDefault(); const {error}=await S.sb.rpc("join_space_with_code",{invite:$("#invite-code").value.trim()}); if(error) return toast(error.message); S.loadedFor=null; await loadSpace(); S.loadedFor=S.user.id; }
-async function signOut(){ if(S.sb) await S.sb.auth.signOut(); S.demo=false; S.user=null; S.tasks=[]; S.loadedFor=null; screen("auth"); }
+async function signOut(){ if(S.sb) await S.sb.auth.signOut(); S.demo=false; S.user=null; S.tasks=[]; S.loadedFor=null; S.space=null; S.isAdmin=false; applyRoomTheme(); screen("auth"); }
 function copyCode(){ navigator.clipboard?.writeText(S.space.invite_code).then(()=>toast("Invitation code copied."),()=>toast("Select the code and copy it.")); }
 
 /* ---------- tasks ---------- */
@@ -157,21 +165,24 @@ function renderTasks(){
 
 /* ---------- pages ---------- */
 function enterApp(){
-  screen("app"); const a=myName(), b=herName();
+  screen("app"); applyRoomTheme(); if(!S.isAdmin&&S.space&&!S.demo) store.set("last",{theme:S.space.theme,names:[herName(),myName()]}); const a=myName(), b=herName();
   $("#brand-names").textContent=`${a} & ${b}`; $("#av-a").textContent=a[0].toUpperCase(); $("#av-b").textContent=b[0].toUpperCase();
-  $("#main-nav").innerHTML=NAV.map(n=>`<button class="nav-link" data-page="${n[0]}"><span>${n[1]}</span> ${n[2]}${n[0]==="chat"?`<b class="badge" id="chat-badge" style="display:none"></b>`:""}</button>`).join("");
+  $("#main-nav").innerHTML=NAV.filter(n=>(n[0]!=="rooms"||S.isAdmin)&&featOn(n[0])).map(n=>`<button class="nav-link" data-page="${n[0]}"><span>${n[1]}</span> ${n[2]}${n[0]==="chat"?`<b class="badge" id="chat-badge" style="display:none"></b>`:""}</button>`).join("");
   showPage("home"); updateBadge();
 }
 function showPage(p){
+  if(p!=="home"&&p!=="rooms"&&S.space&&!featOn(p)){ toast("This is not available in this room."); p="home"; }
+  applyRoomTheme();
   clearInterval(S.napTimer); clearInterval(S.napTick); if(S.arcStop){ S.arcStop(); S.arcStop=null; } S.page=p; $("#page-content").classList.remove("chatmode"); $("#sidebar").classList.remove("open");
   $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p)); $("#page-label").textContent=NAV.find(n=>n[0]===p)?.[3]||"HOME";
   const el=$("#page-content"); window.scrollTo(0,0);
   if(p==="home"){ el.innerHTML=homeHTML(); $("#task-form").addEventListener("submit",addTask); renderTasks(); loadEvents(); loadStreak(); return; }
   if(p==="playroom") return showGame(null);
   if(p==="chat") return chatPage();
+  if(p==="rooms") return roomsPage();
   if(p==="journal") return journalPage();
   if(p==="polls") return pollsPage();
-  if(p==="conversation"){ el.innerHTML=head("The Conversation Room","Good questions make room for good conversations.")+`<div class="card" id="dailyq" style="margin-bottom:18px"></div><div class="card game-box"><span class="eyebrow">QUESTION DECK</span><div class="big" id="deck-q">${esc(nextOf("q",QUESTIONS))}</div><button class="btn btn-primary" data-act="q-next">Draw another ↻</button></div><div class="grid2" style="margin-top:20px"><button class="game-tile" data-act="game" data-v="wyr"><span class="ic">⚖️</span><strong>Would You Rather</strong><small>Pick a side, then compare notes.</small></button><button class="game-tile" data-act="game" data-v="truth"><span class="ic">🎭</span><strong>Truth or Skip</strong><small>Answer honestly, or use one of your 2 skips.</small></button></div><button class="game-tile" data-page="chat" style="margin-top:20px"><span class="ic">💬</span><strong>Open our Chat</strong><small>Photos, voice notes, replies and more.</small></button>`; if(!S.demo) loadDaily(); return; }
+  if(p==="conversation"){ el.innerHTML=head("The Conversation Room","Good questions make room for good conversations.")+`<div class="card" id="dailyq" style="margin-bottom:18px"></div><div class="card game-box"><span class="eyebrow">QUESTION DECK</span><div class="big" id="deck-q">${esc(nextOf("q",QUESTIONS))}</div><button class="btn btn-primary" data-act="q-next">Draw another ↻</button></div><div class="grid2" style="margin-top:20px">${featOn("g_wyr")?`<button class="game-tile" data-act="game" data-v="wyr"><span class="ic">⚖️</span><strong>Would You Rather</strong><small>Pick a side, then compare notes.</small></button>`:""}${featOn("g_truth")?`<button class="game-tile" data-act="game" data-v="truth"><span class="ic">🎭</span><strong>Truth or Skip</strong><small>Answer honestly, or use one of your 2 skips.</small></button>`:""}</div>${featOn("chat")?`<button class="game-tile" data-page="chat" style="margin-top:20px"><span class="ic">💬</span><strong>Open our Chat</strong><small>Photos, voice notes, replies and more.</small></button>`:""}`; if(!S.demo) loadDaily(); return; }
   if(p==="surprises") return el.innerHTML=head("Little Surprises","A small detour from the ordinary.")+`<div class="card game-box"><div class="big" id="fxout">Tap something below ✨</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn btn-primary" data-act="fortune">🥠 Fortune</button><button class="btn btn-outline" data-act="wheel">🎡 Activity wheel</button><button class="btn btn-outline" data-act="secret">🎁 Mystery box</button></div></div>`;
   if(p==="challenges") return el.innerHTML=head("The Challenge Board","Small invitations to do something different.")+`<div class="card game-box"><div class="big" id="fxout">Ready for a little challenge?</div><button class="btn btn-primary" data-act="chal">Give me a challenge →</button><p class="scoreline">Do it together, then tell each other how it went.</p></div>`;
   if(p==="capsule") return capsulePage();
@@ -185,24 +196,24 @@ function homeHTML(){
   const hr=new Date().getHours(), greet=hr<12?"Good morning":hr<18?"Good afternoon":"Good evening";
   return `<section class="welcome-row"><div><span class="eyebrow">A PLACE TO LAND</span><h1>${greet}, ${esc(myName())}.</h1><p class="muted hand">A little corner for the things worth sharing.</p></div><div class="date-chip"><span>✦</span><div><small>TODAY</small><strong>${new Date().toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"})}</strong></div></div></section>
   ${solo?`<div class="invite">Invite ${esc(herName())} with this code: <b>${esc(S.space.invite_code)}</b> <button class="text-link" data-act="copy">Copy</button></div>`:""}
-  <section class="hero-panel"><div class="hero-copy"><span class="eyebrow">YOUR SHARED SPACE</span><h2>Small moments.<br><em>Good memories.</em></h2><p>Make room for a game, a new idea, or one more thing to remember.</p><button class="btn btn-light" data-page="playroom">Open the Playroom ↗</button></div><div class="hero-art"><div class="sun"></div><div class="arch"></div><div class="star sa">✦</div><div class="star sb">✳</div></div></section>
+  <section class="hero-panel"><div class="hero-copy"><span class="eyebrow">YOUR SHARED SPACE</span><h2>Small moments.<br><em>Good memories.</em></h2><p>Make room for a game, a new idea, or one more thing to remember.</p>${featOn("playroom")?`<button class="btn btn-light" data-page="playroom">Open the Playroom ↗</button>`:""}</div><div class="hero-art"><div class="sun"></div><div class="arch"></div><div class="star sa">✦</div><div class="star sb">✳</div></div></section>
   <section class="section-heading"><span class="eyebrow">A LITTLE STRUCTURE</span><h2>Today's to-do list</h2><p class="muted">Your plans, your pace.</p></section>
   <section class="grid2"><article class="card"><div class="todo-head"><div class="mark">${esc(myName()[0].toUpperCase())}</div><div><strong>${esc(myName())}</strong><small>Today's intentions</small></div><span class="ring" id="my-ring"></span><span class="pill" id="my-prog">0 / 0 done</span></div>
   <form id="task-form" class="add-task"><input id="task-input" maxlength="180" placeholder="Add something you want to do…" required><button aria-label="Add task">+</button></form><div id="my-tasks"><div class="skel"></div><div class="skel"></div></div><div class="todo-foot" id="my-sum"></div></article>
   <article class="card"><div class="todo-head"><div class="mark pk">${esc(herName()[0].toUpperCase())}</div><div><strong>${esc(herName())}</strong><small>Today's intentions</small></div><span class="ring" id="her-ring"></span><span class="pill" id="her-prog">0 / 0 done</span></div><div id="her-tasks"><div class="skel"></div><div class="skel"></div></div><div class="cheer" id="cheer"></div><div class="todo-foot" id="her-sum"></div></article></section>
-  <section class="grid3"><article class="fc c-blue"><span class="eyebrow">PLAY</span><h3>Playroom</h3><p>Tic-Tac-Toe, Hangman, Memory Match and more.</p><button class="text-link" data-page="playroom">Play now →</button></article>
-  <article class="fc c-vio"><span class="eyebrow">TODAY'S CONVERSATION</span><h3 id="daily-q">${esc(nextOf("q",QUESTIONS))}</h3><button class="text-link" data-act="question">Another question ↻</button></article>
+  <section class="grid3">${featOn("playroom")?`<article class="fc c-blue"><span class="eyebrow">PLAY</span><h3>Playroom</h3><p>Tic-Tac-Toe, Hangman, Memory Match and more.</p><button class="text-link" data-page="playroom">Play now →</button></article>`:""}
+  ${featOn("conversation")?`<article class="fc c-vio"><span class="eyebrow">TODAY'S CONVERSATION</span><h3 id="daily-q">${esc(nextOf("q",QUESTIONS))}</h3><button class="text-link" data-act="question">Another question ↻</button></article>`:""}
   <article class="fc c-pink"><span class="eyebrow">YOUR CORNER, SO FAR</span><h3>Little by little</h3><div class="stats"><div><strong id="stat-tasks">0</strong><small>Tasks done</small></div><div><strong>${store.get("wins",0)}</strong><small>Game wins</small></div><div><strong id="stat-streak">0</strong><small>Day streak</small></div></div></article></section>
-  <section class="card" style="margin-top:18px"><span class="eyebrow">CHECK IN</span><h3 style="margin:6px 0 12px">How are you feeling?</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${["😊","😴","🥰","😤","😢","🤩"].map(m=>`<button class="btn btn-ghost" style="width:auto;margin:0" data-act="ping" data-v="is feeling ${m} right now">${m}</button>`).join("")}<button class="btn btn-primary" data-act="ping" data-v="is thinking of you 💙">💙 Thinking of you</button></div></section>
+  <section class="card" style="margin-top:18px"><span class="eyebrow">CHECK IN</span><h3 style="margin:6px 0 12px">How are you feeling?</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${["😊","😴","🥰","😤","😢","🤩"].map(m=>`<button class="btn btn-ghost" style="width:auto;margin:0" data-act="ping" data-v="is feeling ${m} right now">${m}</button>`).join("")}<button class="btn btn-primary" data-act="ping" data-v="${S.space?.kind==='friends'?'is saying hi 👋':'is thinking of you 💙'}">${S.space?.kind==='friends'?"👋 Saying hi":"💙 Thinking of you"}</button></div></section>
   <section class="card" style="margin-top:18px"><span class="eyebrow">COUNTDOWNS</span><h3 style="margin:6px 0 12px">Things we're looking forward to</h3><div id="events"><div class="skel"></div></div><form id="event-form" class="add-task" style="margin-top:12px"><input id="event-title" maxlength="80" placeholder="Event (e.g. Our trip)" required><input id="event-date" type="date" required style="max-width:160px"><button aria-label="Add event">+</button></form></section>
   <footer class="page-footer">Made with intention ✦ Our Little Corner</footer>`;
 }
 
 /* ---------- games ---------- */
-async function showGame(g,mode){ clearInterval(S.napTimer); clearInterval(S.napTick); if(S.arcStop){ S.arcStop(); S.arcStop=null; }
+async function showGame(g,mode){ if(g&&!featOn("g_"+g)){ toast("This game is not available in this room."); g=null; } clearInterval(S.napTimer); clearInterval(S.napTick); if(S.arcStop){ S.arcStop(); S.arcStop=null; }
   const el=$("#page-content"); S.page="playroom"; $$(".nav-link[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page==="playroom")); $("#page-label").textContent="PLAYROOM";
   if(g&&!S.demo&&S.sb&&S.space&&!S.partnerId) await refreshPartner();
-  if(!g){ el.innerHTML=head("The Playroom","A little friendly competition, a lot of fun.")+`<div class="grid3" style="margin-top:0">${[["ttt","⭕","Tic-Tac-Toe","Play her, or the computer"],["hangman","🔤","Hangman","Guess the word"],["memory","🃏","Memory Match","Find all the pairs"],["trivia","🧠","Brain Battle","Two players, one phone"],["word","🔎","Word Detective","Daily 5-letter word"],["nap","✍️","Name Animal Place Thing","Live, you vs her"],["c4","🔴","Connect Four","Live, take turns"],["rps","✂️","Rock Paper Scissors","First to 3"],["know","💭","How Well Do You Know Me","Answer and guess"],["draw","🎨","Draw & Guess","One draws, one guesses"],["story","📜","Story Chain","Build a story together"],["charades","🎭","Emoji Charades","Act with emojis"],["num","🔢","Number Duel","Find the hidden number"],["race","⌨️","Typing Race","Who is faster?"],["fire","✨","Firefly Night","Catch fireflies together"],["run","🏃","Love Runner","Run and jump as a team"],["star","⭐","Star Catcher","Catch stars, dodge clouds"],["truth","🎭","Truth or Skip","2 skips each"],["wyr","⚖️","Would You Rather","Pick a side"]].map(x=>`<button class="game-tile" data-act="game" data-v="${x[0]}"><span class="ic">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join("")}</div><div class="card" id="score" style="margin-top:18px"></div>`; loadScore(); return; }
+  if(!g){ el.innerHTML=head("The Playroom","A little friendly competition, a lot of fun.")+`<div class="grid3" style="margin-top:0">${GAMEDEF.filter(x=>featOn("g_"+x[0])).map(x=>`<button class="game-tile" data-act="game" data-v="${x[0]}"><span class="ic">${x[1]}</span><strong>${S.space?.kind==="friends"&&x[0]==="run"?"Team Runner":x[2]}</strong><small>${x[3]}</small></button>`).join("")}</div><div class="card" id="score" style="margin-top:18px"></div>`; loadScore(); return; }
   el.innerHTML=`<button class="text-button back" data-act="game" data-v="">← All games</button><div class="card game-box" id="game"></div>`; const liveOnly={c4:lc4,rps:lrps,know:lknow,draw:ldraw,story:lstory,charades:lchar,num:lnum,race:lrace,fire:()=>arcade("FIREFLY NIGHT",fireflyGame),run:()=>arcade("LOVE RUNNER",runnerGame),star:()=>arcade("STAR CATCHER",starGame)};
   if(liveOnly[g]){ if(!S.partnerId){ $("#game").innerHTML=`<div class="big">This game is for two.</div><p class="muted">It unlocks as soon as ${esc(herName())} joins your space.</p>`; return; } return liveOnly[g](); }
   const solo={ttt,hangman,memory,wyr,trivia,word:wordle,nap,truth:truthskip}, live={ttt:lttt,hangman:lhang,memory:lmem,wyr:lwyr,trivia:ltriv,truth:ltruth};
@@ -267,10 +278,14 @@ async function onSubmit(e){
     if(f){ if(f.size>5e6) return toast("Photo must be under 5 MB."); path=`${S.space.id}/${crypto.randomUUID()}.${f.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g,"")}`; const up=await S.sb.storage.from("memories").upload(path,f); if(up.error) return toast(up.error.message); }
     const {error}=await S.sb.from("memories").insert({space_id:S.space.id,created_by:S.user.id,title:$("#mem-title").value.trim(),description:$("#mem-desc").value.trim(),image_url:path,happened_on:$("#mem-date").value||today()}); if(error) return toast(error.message); toast("Memory saved 📸"); archivePage(); }
   if(id==="daily-form"){ e.preventDefault(); const {error}=await S.sb.from("conversation_responses").insert({space_id:S.space.id,user_id:S.user.id,question:dailyQ(),answer:$("#daily-a").value.trim(),day:today()}); if(error) return toast(error.message); loadDaily(); }
+  if(id==="room-edit"){ e.preventDefault(); const E=S.edit2, off=[...document.querySelectorAll("[data-f]")].filter(c=>!c.checked).map(c=>c.dataset.f), guest=$("#re-name").value.trim(), kind=$("#re-kind").value;
+    const {error}=await S.sb.rpc("admin_update_room",{sid:E.id,guest,room_kind:kind,room_theme:E.theme,room_features:{off}}); if(error) return toast(error.message);
+    if(E.id===S.space.id){ S.space={...S.space,guest_name:guest,kind,theme:E.theme,features:{off}}; applyRoomTheme(); toast("Saved."); return enterApp(); } toast("Saved."); return roomsPage(); }
+  if(id==="room-form"){ e.preventDefault(); const {error}=await S.sb.rpc("admin_create_room",{guest:$("#rg").value.trim(),room_kind:$("#rk").value}); if(error) return toast(error.message); toast("Room created. Copy the invite link below and send it."); roomsPage(); }
   if(id==="journal-form"||id==="jar-form"){ e.preventDefault(); const j=id==="journal-form", i=$(j?"#jt":"#jari"); const {error}=await S.sb.from("journal_entries").insert({space_id:S.space.id,author_id:S.user.id,kind:j?"journal":"gratitude",body:i.value.trim()}); if(error) return toast(error.message); journalPage(); }
   if(id==="poll-form"){ e.preventDefault(); const o=[...document.querySelectorAll(".po")].map(x=>x.value.trim()).filter(Boolean); if(o.length<2) return toast("Add at least two options."); const {error}=await S.sb.from("polls").insert({space_id:S.space.id,created_by:S.user.id,question:$("#pq").value.trim(),options:o}); if(error) return toast(error.message); pollsPage(); }
   if(id==="capsule-form"){ e.preventDefault(); const d=new Date($("#cap-date").value+"T00:00:00");
-    const {data,error}=await S.sb.rpc("create_capsule",{capsule_title:$("#cap-title").value.trim(),reveal:d.toISOString()}); if(error) return toast(error.message); toast("Capsule created 🕰️ Now each of you writes a letter."); capsulePage(data); }
+    const {data,error}=await S.sb.rpc("create_capsule",{capsule_title:$("#cap-title").value.trim(),reveal:d.toISOString(),sid:S.space.id}); if(error) return toast(error.message); toast("Capsule created 🕰️ Now each of you writes a letter."); capsulePage(data); }
 }
 async function loadChat(){
   const {data,error}=await S.sb.from("messages").select("*").eq("space_id",S.space.id).order("created_at",{ascending:false}).limit(50); if(error) return toast(error.message); await loadReactions();
@@ -735,5 +750,64 @@ function starGame({cx,cv,rng,send}){
     result(){ return `Together you scored ${total}! You caught ${mine}, ${herName()} caught ${her}. 🌟`; } };
   return G;
 }
+
+/* ---------- invite links, rooms (admin only) ---------- */
+async function previewInvite(code){
+  code=(code||"").trim(); if(!S.sb||code.length<6) return;
+  const {data}=await S.sb.rpc("check_invite",{code}), r=data&&data[0];
+  if(!r){ $("#auth-names").innerHTML=`Our Little<br><i>Corner</i>`; return toast("That invitation code is not valid or has already been used."); }
+  $("#auth-names").innerHTML=`${esc(fixName(r.host_name))} <i>&</i><br>${esc(r.guest_name||"you")}`; S.authTheme=r.theme; applyRoomTheme(); const dn=$("#display-name"); if(dn&&!dn.value) dn.value=r.guest_name||"";
+}
+function inviteFromUrl(){ const c=new URLSearchParams(location.search).get("invite"); if(!c) return; $("#invite-code-signup").value=c.toUpperCase(); setMode("signup"); previewInvite(c); }
+const inviteLink=c=>location.origin+location.pathname.replace(/index\.html$/,"")+"?invite="+c;
+async function switchRoom(id){
+  const r=(S.roomList||[]).find(x=>x.space_id===id); if(!r) return;
+  S.space={id:r.space_id,name:r.name,invite_code:r.invite_code,guest_name:r.guest_name,kind:r.kind,theme:r.theme,features:r.features}; S.role="owner"; store.set("room",id);
+  clearInterval(S.napTimer); clearInterval(S.napTick); S.live=null; await loadRoomData(); enterApp(); toast("Now in: "+myName()+" & "+herName());
+}
+async function roomsPage(){
+  const el=$("#page-content"); if(!S.isAdmin) return;
+  const {data,error}=await S.sb.rpc("admin_list_rooms"); if(error) return toast(error.message); const R=S.roomList=data||[];
+  el.innerHTML=head("Rooms","Only you can see this page. Each room is invisible to the others.")+`<form id="room-form" class="card stack" style="margin-bottom:18px"><span class="eyebrow">NEW ROOM</span><label>Your friend's name<input id="rg" maxlength="40" required placeholder="e.g. Ellen"></label><label>Room type<select id="rk"><option value="friends">Friends</option><option value="couple">Couple</option></select></label><button class="btn btn-primary">Create room and invite link</button></form>`+(R.map(r=>{
+    const name=r.friend_name||r.guest_name||"?", cur=r.space_id===S.space.id;
+    return `<div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(myName())} & ${esc(name)}</b><span><span class="tag">${esc(r.kind)}</span>${cur?`<span class="tag">you are here</span>`:""}${r.unread?`<span class="tag" style="background:#e5484d;color:#fff">${r.unread} unread</span>`:""}</span></div>
+    <p class="muted" style="margin:8px 0">${r.members>=2?"Joined ✓":`Waiting for ${esc(name)}. Invitation code: <b style="letter-spacing:2px;color:var(--gold)">${esc(r.invite_code)}</b>`}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${cur?"":`<button class="btn btn-primary" style="width:auto" data-act="roomopen" data-v="${r.space_id}">Open</button>`}${r.members<2?`<button class="btn btn-outline" style="width:auto" data-act="roomcopy" data-v="${esc(r.invite_code)}">Copy invite link</button>`:`<button class="btn btn-ghost" style="width:auto;margin:0" data-act="roomremove" data-v="${r.space_id}">Remove ${esc(name)}</button>`}<button class="btn btn-outline" style="width:auto" data-act="roomedit" data-v="${r.space_id}">Customise</button><button class="btn btn-ghost" style="width:auto;margin:0;color:#ff8a8a" data-act="roomdel" data-v="${r.space_id}">Delete room</button></div></div>`; }).join("")||`<div class="empty">No rooms yet.</div>`);
+}
+function roomCopy(c){ const l=inviteLink(c); (navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(()=>toast("Invite link copied. Send it to your friend."),()=>prompt("Copy this invite link:",l)); }
+async function roomRemove(id){ if(!confirm("Remove this friend from the room? Their messages stay. A new invitation code will be made.")) return; const {data,error}=await S.sb.rpc("admin_remove_guest",{sid:id}); if(error) return toast(error.message); toast("Removed. New code: "+data); roomsPage(); }
+async function roomDel(id){
+  if((S.roomList||[]).length<2) return toast("Create another room first. You need at least one.");
+  if(prompt("This permanently deletes the room and everything in it. Type DELETE to confirm.")!=="DELETE") return;
+  const {error}=await S.sb.rpc("admin_delete_room",{sid:id}); if(error) return toast(error.message); toast("Room deleted.");
+  if(id===S.space.id){ store.set("room",null); S.loadedFor=null; await loadSpace(); S.loadedFor=S.user.id; } else roomsPage();
+}
+
+/* ---------- room colours & feature switches ---------- */
+const GAMEDEF=[["ttt","⭕","Tic-Tac-Toe","Play her, or the computer"],["hangman","🔤","Hangman","Guess the word"],["memory","🃏","Memory Match","Find all the pairs"],["trivia","🧠","Brain Battle","Two players, one phone"],["word","🔎","Word Detective","Daily 5-letter word"],["nap","✍️","Name Animal Place Thing","Live, you vs her"],["c4","🔴","Connect Four","Live, take turns"],["rps","✂️","Rock Paper Scissors","First to 3"],["know","💭","How Well Do You Know Me","Answer and guess"],["draw","🎨","Draw & Guess","One draws, one guesses"],["story","📜","Story Chain","Build a story together"],["charades","🎭","Emoji Charades","Act with emojis"],["num","🔢","Number Duel","Find the hidden number"],["race","⌨️","Typing Race","Who is faster?"],["fire","✨","Firefly Night","Catch fireflies together"],["run","🏃","Love Runner","Run and jump as a team"],["star","⭐","Star Catcher","Catch stars, dodge clouds"],["truth","🎭","Truth or Skip","2 skips each"],["wyr","⚖️","Would You Rather","Pick a side"]];
+const PRESETS={blue:{n:"Blue",c:null},burgundy:{n:"Burgundy",c:"#b02347"},black:{n:"Black",c:"#d3d8e8",neutral:1},rose:{n:"Rose gold",c:"#e07a9a"},emerald:{n:"Emerald",c:"#12a77a"},purple:{n:"Purple",c:"#8b5cf6"},teal:{n:"Teal",c:"#14b8c4"},orange:{n:"Orange",c:"#f08a24"}};
+const THEME_PROPS=["--bg","--s1","--s2","--line","--text","--muted","--blue","--blue2","--rgb","--sky","--h1","--h2","--h3","--a1","--a2","--onblue","--glow"];
+function toHsl(hex){ const r=parseInt(hex.slice(1,3),16)/255, g=parseInt(hex.slice(3,5),16)/255, b=parseInt(hex.slice(5,7),16)/255, mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, l=(mx+mn)/2, s=d?d/(1-Math.abs(2*l-1)):0; let h=0; if(d){ h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4; h*=60; if(h<0) h+=360; } return [h,s*100,l*100,Math.round(r*255),Math.round(g*255),Math.round(b*255)]; }
+function applyTheme(t){
+  const R=document.documentElement; THEME_PROPS.forEach(p=>R.style.removeProperty(p)); R.removeAttribute("data-room");
+  const pr=t&&t.preset&&t.preset!=="blue"?PRESETS[t.preset]:null, hex=t&&t.preset==="custom"?t.color:pr&&pr.c; if(!hex||!/^#[0-9a-f]{6}$/i.test(hex)) return;
+  const [h,s,l,r,g,b]=toHsl(hex), nu=!!(pr&&pr.neutral), S0=nu?0:Math.min(s,70), light=R.dataset.theme==="light", set=(k,v)=>R.style.setProperty(k,v), H=(a,c,d)=>`hsl(${Math.round(a)} ${Math.round(c)}% ${Math.round(d)}%)`;
+  set("--blue",hex); set("--blue2",nu?"#9aa3bd":H((h+22)%360,s,Math.max(l*.85,30))); set("--rgb",`${r},${g},${b}`);
+  set("--sky",nu?(light?"#333333":"#e6e9f5"):H(h,Math.max(s,50),light?Math.max(l-18,28):Math.min(l+28,82)));
+  set("--onblue",(0.299*r+0.587*g+0.114*b)/255>.62?"#0a0a0a":"#ffffff"); set("--glow",`0 0 40px rgba(${r},${g},${b},.35)`);
+  if(!light){ set("--bg",nu?"#000000":H(h,S0*.4,3.5)); set("--s1",nu?"#0c0c0c":H(h,S0*.38,7.5)); set("--s2",nu?"#161616":H(h,S0*.35,11.5)); set("--line",nu?"#2b2b2b":H(h,S0*.4,19)); set("--muted",nu?"#a8a8a8":H(h,S0*.3,70));
+    set("--h1",nu?"#1c1c1c":H(h,S0,20)); set("--h2",nu?"#101010":H(h,S0*.8,13)); set("--h3",nu?"#2a2a2a":H((h+40)%360,S0*.7,25)); set("--a1",nu?"#1a1a1a":H(h,S0*.9,22)); set("--a2",nu?"#050505":H(h,S0*.9,8)); }
+  else { set("--bg",nu?"#f4f4f4":H(h,S0*.8,97)); set("--s1","#ffffff"); set("--s2",nu?"#ececec":H(h,S0*.7,93)); set("--line",nu?"#d6d6d6":H(h,S0*.5,84)); set("--text",nu?"#111111":H(h,S0*.5,12)); set("--muted",nu?"#555555":H(h,S0*.25,35));
+    set("--h1",nu?"#e2e2e2":H(h,S0,86)); set("--h2",nu?"#f0f0f0":H(h,S0*.9,92)); set("--h3",nu?"#e8e8e8":H((h+40)%360,S0*.9,89)); set("--a1",nu?"#e6e6e6":H(h,S0,86)); set("--a2",nu?"#f7f7f7":H(h,S0,95)); }
+  R.setAttribute("data-room","1");
+}
+const applyRoomTheme=()=>applyTheme((S.space&&S.space.theme)||S.authTheme||null);
+const FEATS=[["chat","Chat"],["conversation","Conversation Room"],["playroom","Playroom (all games)"],["surprises","Little Surprises"],["challenges","Challenge Board"],["thinktank","Think Tank"],["capsule","Time Capsule"],["archive","Our Archive"],["journal","Journal & Gratitude Jar"],["polls","Polls"]];
+function roomEdit(id){
+  const r=(S.roomList||[]).find(x=>x.space_id===id); if(!r) return; S.edit2={id,theme:{...(r.theme||{})}}; const off=(r.features&&r.features.off)||[], cur=r.theme&&r.theme.preset||"blue", chk=(k,l)=>`<label class="chk"><input type="checkbox" data-f="${k}" ${off.includes(k)?"":"checked"}> ${esc(l)}</label>`;
+  $("#page-content").innerHTML=head("Customise this room",`${myName()} & ${r.friend_name||r.guest_name}`)+`<form id="room-edit" class="card stack"><label>Friend's name<input id="re-name" value="${esc(r.guest_name||"")}" maxlength="40" required></label><label>Room type<select id="re-kind"><option value="friends" ${r.kind==="friends"?"selected":""}>Friends</option><option value="couple" ${r.kind==="couple"?"selected":""}>Couple</option></select></label><div><span class="eyebrow">COLOUR</span><div style="margin-top:6px">${Object.entries(PRESETS).map(([k,v])=>`<button type="button" class="sw ${cur===k?"on":""}" data-act="swatch" data-v="${k}" style="background:${v.c||"#2f7bff"}" aria-label="${esc(v.n)}" title="${esc(v.n)}"></button>`).join("")}<label style="display:inline-flex;align-items:center;gap:8px;margin-left:8px">Custom <input type="color" id="re-color" value="${esc(r.theme&&r.theme.color||"#8e1b3a")}" style="width:46px;height:38px;padding:2px"></label></div><p class="fine-print">The page previews your choice straight away. Press Save to keep it.</p></div><div><span class="eyebrow">PAGES IN THIS ROOM</span><div class="featgrid" style="margin-top:6px">${FEATS.map(f=>chk(f[0],f[1])).join("")}</div></div><div><span class="eyebrow">GAMES IN THIS ROOM</span><div class="featgrid" style="margin-top:6px">${GAMEDEF.map(g=>chk("g_"+g[0],g[2])).join("")}</div></div><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary">Save</button><button type="button" class="btn btn-ghost" style="width:auto;margin:0" data-page="rooms">Cancel</button></div></form>`;
+  $("#re-color").oninput=e=>{ S.edit2.theme={preset:"custom",color:e.target.value}; $$(".sw").forEach(b=>b.classList.remove("on")); applyTheme(S.edit2.theme); };
+}
+function setSwatch(k){ S.edit2.theme={preset:k}; $$(".sw").forEach(b=>b.classList.toggle("on",b.dataset.v===k)); applyTheme(S.edit2.theme); }
 document.addEventListener("DOMContentLoaded", init);
 })();

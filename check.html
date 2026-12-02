@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connection check</title>
+<style>body{font:15px/1.55 system-ui,sans-serif;background:#04060c;color:#eaf1ff;padding:20px;max-width:680px;margin:auto}h2{font-family:Georgia,serif}li{list-style:none;margin:7px 0;padding:9px 12px;background:#0b1020;border-radius:10px;border:1px solid #1f2d55}.ok{color:#3ee6b0;font-weight:800}.bad{color:#ff8a8a;font-weight:800}button{padding:13px 20px;border-radius:12px;border:0;background:#2f7bff;color:#fff;font-weight:800;font-size:15px}pre{white-space:pre-wrap;background:#0b1020;padding:12px;border-radius:10px;border:1px solid #1f2d55}small{color:#93a6cf}</style></head><body>
+<h2>Our Little Corner: connection check</h2>
+<p>1. Log in on the main site first. 2. Come back to this page and press the button. It only <b>reads</b> data and changes nothing.</p>
+<button id="go">Run the check</button><ul id="out" style="padding:0;margin-top:16px"></ul><p id="hint"></p><pre id="sum" hidden></pre>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+const out=document.getElementById("out"), sum=document.getElementById("sum"), lines=[];
+const row=(n,ok,msg)=>{ const li=document.createElement("li"); li.innerHTML=`<span class="${ok?"ok":"bad"}">${ok?"✅":"❌"}</span> <b>${n}</b> <small>${msg||""}</small>`; out.append(li); lines.push((ok?"OK   ":"FAIL ")+n+(msg?" - "+msg:"")); };
+document.getElementById("go").onclick=async()=>{
+  out.innerHTML=""; lines.length=0; const c=window.OLC_CONFIG||{};
+  if(!c.SUPABASE_URL||c.SUPABASE_URL.includes("YOUR-PROJECT")) return row("config.js",false,"Supabase URL is not filled in");
+  const sb=supabase.createClient(c.SUPABASE_URL,c.SUPABASE_ANON_KEY);
+  const run=async(n,f)=>{ try{ const r=await f(); row(n,true,r); }catch(e){ row(n,false,String(e.message||e)); } };
+  await run("Reach Supabase",async()=>{ const r=await fetch(c.SUPABASE_URL+"/rest/v1/",{headers:{apikey:c.SUPABASE_ANON_KEY}}); return "HTTP "+r.status; });
+  let uid=null; await run("Logged in",async()=>{ const {data}=await sb.auth.getSession(); if(!data.session) throw new Error("Not logged in. Log in on the main site, then reopen this page."); uid=data.session.user.id; return data.session.user.email; });
+  if(!uid) return finish();
+  for(const t of ["profiles","space_members","shared_spaces","daily_tasks","messages","reactions","conversation_responses","events","pings","live_games","game_wins","journal_entries","polls","poll_votes","time_capsules","capsule_notes","memories"])
+    await run("Read "+t,async()=>{ const r=await sb.from(t).select("*").limit(1); if(r.error) throw new Error(r.error.message); return r.data.length+" row(s) visible"; });
+  await run("Count unread (chat badge)",async()=>{ const r=await sb.from("messages").select("id",{count:"exact",head:true}); if(r.error) throw new Error(r.error.message); return "count "+r.count; });
+  await run("Chat photo storage",async()=>{ const r=await sb.storage.from("chat").createSignedUrls(["none/none.jpg"],60); if(r.error) throw new Error(r.error.message); return "reachable"; });
+  finish();
+};
+function finish(){ const bad=lines.filter(l=>l.startsWith("FAIL")).length; document.getElementById("hint").innerHTML=bad?`<b class="bad">${bad} check(s) failed.</b> Send me a screenshot of this page, or press the button below and paste the text.`:`<b class="ok">Everything reachable.</b> If the app still errors, send me the exact message.`; sum.hidden=false; sum.textContent=lines.join("\n"); }
+</script></body></html>

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700;1,600&family=Caveat:wght@600;700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=17">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -19,8 +19,8 @@
     <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
     <div class="auth-brand">
       <span class="eyebrow">A PRIVATE SPACE FOR TWO</span>
-      <h1 id="auth-names">Barnabas <i>&</i><br>Firdaus</h1>
-      <p>Our Little Corner</p>
+      <h1 id="auth-names">Our Little<br><i>Corner</i></h1>
+      <p id="auth-sub">Welcome in</p>
       <div class="auth-note">Games, ideas, memories and everything in between.</div>
     </div>
   </section>
@@ -33,6 +33,7 @@
     <form id="auth-form" class="stack">
       <label>Email<input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
       <label>Password<input id="auth-password" type="password" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
+      <label id="invite-wrap" class="hidden">Invitation code<input id="invite-code-signup" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="Paste your invitation code"></label>
       <label id="display-name-wrap" class="hidden">Your name<input id="display-name" maxlength="40" placeholder="What should we call you?"></label>
       <button class="btn btn-primary btn-full" id="auth-submit" type="submit">Sign in →</button>
     </form>
@@ -55,7 +56,7 @@
 
 <div id="app-shell" class="app-shell hidden">
   <aside class="sidebar" id="sidebar">
-    <a class="brand-lockup" href="#" data-page="home"><span class="brand-symbol">OLC<span>✦</span></span><span><strong>Our Little Corner</strong><small id="brand-names">Barnabas & Firdaus</small></span></a>
+    <a class="brand-lockup" href="#" data-page="home"><span class="brand-symbol">OLC<span>✦</span></span><span><strong>Our Little Corner</strong><small id="brand-names">Our space</small></span></a>
     <div class="sidebar-label">YOUR SPACE</div>
     <nav class="main-nav" id="main-nav"></nav>
     <div class="sidebar-bottom">
@@ -75,7 +76,7 @@
   </section>
 </div>
 <script src="config.js"></script>
-<script src="app.js?v=14"></script>
-<script src="fx.js?v=14"></script>
+<script src="app.js?v=17"></script>
+<script src="fx.js?v=17"></script>
 </body>
 </html>

@@ -23,3 +23,12 @@ A private website for two: chat, games, countdowns, a time capsule, an archive a
 
 ## Time Capsule
 Each of you writes a letter inside a shared capsule. Once sealed, nobody (not even the writer) can read it until the open date, when both letters appear for both of you. No emails are used.
+
+## Rooms (admin only)
+- Only the admin account (set in `schema.sql`) can create rooms. Everyone else just sees a private space for two.
+- Admin menu > **Rooms**: type your friend's name, press Create, then copy the invite link and send it.
+- A friend opens the link, creates an account (the invitation code is required and works once) and lands in their own room.
+- Rooms cannot see each other. Friends never see a room list.
+
+## Customising a room (admin only)
+Rooms > **Customise**: pick a colour (burgundy, black, blue, rose gold, emerald, purple, teal, orange, or any custom colour), choose Friends or Couple, and switch pages and games on or off for that room. Changes preview straight away and apply when you press Save.
